@@ -92,6 +92,7 @@ final class Brain {
     private int ownWaterTicks;
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
+    private boolean inLava;
     private Direction landingSide;
     private double pitch = RUN_PITCH;
     private int nextPitch;
@@ -310,7 +311,10 @@ final class Brain {
 
     /** Gets out the shortest way that is not blocked. */
     private boolean escapeLava(Memory memory) {
-        if (!bot.isInLava()) return false;
+        // Coming up for a moment is not out yet.
+        if (bot.isInLava()) inLava = true;
+        else if (bot.onGround() || bot.isInWater()) inLava = false;
+        if (!inLava) return false;
         BlockPos next = wayOutOfLava(memory);
         Vec3 way = next == null ? Vec3.directionFromRotation(0, bot.getYRot()) : Vec3.atBottomCenterOf(next).subtract(bot.position()).multiply(1, 0, 1);
         if (next != null) hands.lookAt(Vec3.atCenterOf(next).add(0, 0.6, 0), 15);

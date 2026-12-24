@@ -54,7 +54,7 @@ final class Route {
     /** Costs are in ticks. */
     private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
             BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DEEP_GAP = 70, DIG_WET = 120, GUESS_DIGGING = 9,
-            LEDGE = 9, DEADLY_GAP = 300, DEADLY_BRIDGE = 60;
+            LEDGE = 14, DEADLY_GAP = 300, DEADLY_BRIDGE = 60;
     private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
     static final int SAFE_DROP = 3;

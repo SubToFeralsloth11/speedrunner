@@ -161,7 +161,10 @@ final class Legs {
             Vec3 along = length < 1e-4 ? Vec3.ZERO : new Vec3(way.x / length, 0, way.z / length);
             boolean gap = crossingGap();
             if (gap && bot.onGround() && needsRunUp(memory, along)) along = along.scale(-1);
-            pressTowards(along, gap);
+            boolean overshoots = !gap && memory.perilous() && !bot.onGround() && !bot.isInWater()
+                    && !Ground.safeBelow(memory, bot.position().add(bot.getDeltaMovement().multiply(HOP_DRIFT, 0, HOP_DRIFT)));
+            if (overshoots) along = route.get(next).pos().subtract(bot.position().add(bot.getDeltaMovement().multiply(HOP_DRIFT, 0, HOP_DRIFT))).multiply(1, 0, 1).normalize();
+            pressTowards(along, gap || overshoots);
             if (bot.onGround() && !bot.isInWater()) {
                 if (gap) {
                     jump = !backing && (readyToLeap(along) || bot.horizontalCollision);

@@ -33,7 +33,7 @@ final class Strategy {
     private static final int SHORE = 7;
     /** Enough for 14 eyes of ender: 12 for the portal and 2 to find it. */
     static final int RODS = 7, PEARLS = 14;
-    private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 4, CLOSE_TO_LAVA = 16, WATCH_OFTEN = 12;
+    private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 5, CLOSE_TO_LAVA = 16, WATCH_OFTEN = 12;
 
     private final Brain brain;
     private int foodSearch, foodSince = -1, watched;
@@ -213,6 +213,7 @@ final class Strategy {
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
         if (brain.bot.level().dimension() != Level.NETHER) return towardsNether();
+        if (!hasTool(Want.STONE_PICKAXE)) return obtain(Want.STONE_PICKAXE, 1);
         Activity blaze = hunt(memory, EntityTypes.BLAZE, 40);
         if (blaze != null) {
             watched = 0;
