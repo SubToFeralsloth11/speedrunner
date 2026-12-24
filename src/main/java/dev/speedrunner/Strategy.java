@@ -19,7 +19,9 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 32;
-    private static final int FOOD_ENOUGH = 14;
+    private static final int FOOD_ENOUGH = 20;
+    /** With this little health and nothing to eat, food comes first, because only food heals. */
+    private static final float HURT = 9;
     /** How long to spend on food altogether. */
     private static final int FOOD_SEARCH_TICKS = 1800;
     /** Where iron is most common. */
@@ -53,7 +55,7 @@ final class Strategy {
         boolean above = brain.bot.getBlockY() > brain.surfaceHeight() - 12;
         if (above && needsIron() && wood() < WOOD_ENOUGH) return obtain(Want.LOG, brain.count(Want.LOG) + 1);
 
-        boolean starving = brain.foodPoints() == 0 && brain.bot.getFoodData().getFoodLevel() <= 6;
+        boolean starving = brain.foodPoints() == 0 && (brain.bot.getFoodData().getFoodLevel() <= 6 || brain.bot.getHealth() < HURT);
         if ((above || starving) && brain.foodPoints() < FOOD_ENOUGH && foodSearch < FOOD_SEARCH_TICKS) {
             if (foodSince < 0) foodSince = brain.bot.tickCount;
             foodSearch += brain.bot.tickCount - foodSince;

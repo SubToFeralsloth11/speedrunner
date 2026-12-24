@@ -236,7 +236,7 @@ final class Activities {
 
         @Override
         int limit() {
-            return climbs ? 5000 : dig ? 1200 : 500; // coming up from a mine takes a while
+            return climbs ? 5000 : height != null ? 3200 : dig ? 1200 : 500; // digging takes a while
         }
 
         @Override

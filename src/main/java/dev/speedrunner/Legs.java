@@ -14,6 +14,7 @@ final class Legs {
     private static final double LANDING_ROOM = 4.5;
     /** Going down this many steps from full speed is about how far it slides after letting go. */
     private static final double SLIDE = 2.5;
+    private static final int ENOUGH_AIR = 180;
     private static final int STUCK_TICKS = 45;
     private static final double SNEAK_SPEED = 0.3;
 
@@ -168,7 +169,9 @@ final class Legs {
 
     /** In shallow water it stands on the bottom, where digging is not slowed down, unless it has to get out. */
     private boolean canStandInWater(Memory memory) {
-        if (bot.isEyeInFluid(FluidTags.WATER) || lean != null) return false;
+        if (lean != null) return false;
+        // Under water it can still dig from the bottom for as long as its air lasts.
+        if (bot.isEyeInFluid(FluidTags.WATER) && (hold == null || bot.getAirSupply() < ENOUGH_AIR)) return false;
         if (memory.kind(bot.getBlockX(), bot.getBlockY() - 1, bot.getBlockZ()) != Cells.SOLID) return false;
         return hold != null || arrived() || route.get(next).y() <= bot.getBlockY();
     }

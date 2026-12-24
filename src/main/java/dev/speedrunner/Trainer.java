@@ -19,11 +19,12 @@ import java.util.TreeMap;
  */
 final class Trainer {
     private static final int CHUNK_RADIUS = 5;
-    private static final int STUCK_REPORT = 80;
+    private static final int STUCK_REPORT = 80, BIG_HIT = 4;
 
     private final int maxTicks;
     private BotPlayer bot;
     private int ticks;
+    private float health;
     private Vec3 stood;
     private int stoodSince;
     private long chunk = Long.MIN_VALUE;
@@ -71,6 +72,11 @@ final class Trainer {
     private void after(MinecraftServer server) {
         if (bot == null) return;
         ticks++;
+        if (health - bot.getHealth() >= BIG_HIT) {
+            print(String.format("  HIT %.0f by %s at %s with %s: %s", health - bot.getHealth(), bot.getLastDamageSource(), bot.blockPosition().toShortString(),
+                    bot.brain().doing(), bot.brain().walker.describe()));
+        }
+        health = bot.getHealth();
         if (stood == null || stood.distanceTo(bot.position()) > 1.5) {
             stood = bot.position();
             stoodSince = ticks;
