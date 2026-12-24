@@ -52,7 +52,8 @@ final class Brain {
     private static final Set<EntityType<?>> SLOW = Set.of(EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.CREEPER, EntityTypes.WITCH);
     /** A shorter fall costs a heart or two, and that is cheaper than losing the bucket. */
     private static final double WORTH_A_CLUTCH = 6.5;
-    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12, TURN_ROUND = 7;
+    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12, TURN_ROUND = 7, HEARING = 8, NOTICED_LATELY = 60;
+    private static final double CLOSE = 5;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -93,6 +94,8 @@ final class Brain {
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
     private boolean inLava;
+    private LivingEntity heard;
+    private int heardUntil;
     private Direction landingSide;
     private double pitch = RUN_PITCH;
     private int nextPitch;
@@ -155,6 +158,10 @@ final class Brain {
         return milestones;
     }
 
+    LivingEntity foe() {
+        return foe;
+    }
+
     String doing() {
         return activity == null ? "nothing" : activity.toString();
     }
@@ -215,7 +222,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -372,6 +379,8 @@ final class Brain {
         if (attacker == null || !attacker.isAlive() || bot.tickCount - bot.getLastHurtByMobTimestamp() > TURN_TICKS) return false;
         Memory.Sighting seen = memory().creatures().get(attacker.getUUID());
         if (seen != null && visible(seen) != null || attacker.distanceTo(bot) > 24) return false;
+        // Whatever is right next to it matters more than something shooting from far away.
+        if (foe != null && foe.isAlive() && foe.distanceTo(bot) < CLOSE && attacker.distanceTo(bot) > CLOSE) return false;
         hands.lookAt(attacker.getEyePosition(), 5);
         return true;
     }
@@ -508,6 +517,28 @@ final class Brain {
 
     private boolean isClosedIn() {
         return around(bot.blockPosition()).stream().noneMatch(pos -> bot.level().getBlockState(pos).canBeReplaced());
+    }
+
+    /** Turns to a monster whose steps it hears close behind it. */
+    private boolean listen() {
+        if (heard != null && (!heard.isAlive() || heard.distanceTo(bot) > HEARING + 2 || bot.tickCount > heardUntil)) heard = null;
+        if (heard == null && bot.tickCount % 4 == 0) {
+            Vec3 eye = bot.getEyePosition();
+            for (LivingEntity creature : bot.level().getEntitiesOfClass(LivingEntity.class, bot.getBoundingBox().inflate(HEARING, 3, HEARING), LivingEntity::isAlive)) {
+                if (!(creature instanceof Enemy) || LEFT_ALONE.contains(creature.getType()) || isIgnored(creature.getUUID())) continue;
+                Memory.Sighting seen = memory().creatures().get(creature.getUUID());
+                if (seen != null && bot.level().getGameTime() - seen.tick() < NOTICED_LATELY) continue;
+                // Not through walls, because it could not do anything about those.
+                if (bot.level().clip(new ClipContext(eye, creature.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, bot)).getType() != HitResult.Type.MISS) continue;
+                if (heard == null || creature.distanceTo(bot) < heard.distanceTo(bot)) heard = creature;
+            }
+            heardUntil = bot.tickCount + TURN_TICKS;
+        }
+        if (heard == null) return false;
+        Memory.Sighting seen = memory().creatures().get(heard.getUUID());
+        if (seen != null && visible(seen) != null) heard = null;
+        else hands.lookAt(heard.getEyePosition(), 6);
+        return heard != null;
     }
 
     /** Puts blocks all around itself, starting with the side something comes from. False when it is done, or not possible. */

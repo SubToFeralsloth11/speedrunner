@@ -9,6 +9,7 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -27,7 +28,7 @@ import java.util.TreeMap;
  */
 final class Trainer {
     private static final int CHUNK_RADIUS = 5;
-    private static final int STUCK_REPORT = 80, BIG_HIT = 4;
+    private static final int STUCK_REPORT = 80, BIG_HIT = 4, FIGHT_REPORT = 10;
 
     private final int maxTicks;
     private BotPlayer bot;
@@ -114,6 +115,7 @@ final class Trainer {
             }
         }
         recordFall();
+        recordFight();
         if (stood == null || stood.distanceTo(bot.position()) > 1.5) {
             stood = bot.position();
             stoodSince = ticks;
@@ -146,6 +148,19 @@ final class Trainer {
             for (int i = 0; i < blackBox.size(); i += 2) System.out.println("[run]      " + blackBox.get(i));
         }
         falling = bad || falling && !bot.onGround();
+    }
+
+    /** Who is close to it in a fight, whether it sees them, and which one it is fighting. */
+    private void recordFight() {
+        if (ticks % FIGHT_REPORT != 0 || bot.tickCount - bot.getLastHurtByMobTimestamp() > 100 && bot.brain().foe() == null) return;
+        StringBuilder text = new StringBuilder(String.format("    fight, health %.0f at %.1f %.1f %.1f%s%s:", bot.getHealth(), bot.getX(), bot.getY(), bot.getZ(), bot.isBlocking() ? " blocking" : "",
+                bot.isOnFire() ? " burning" : ""));
+        for (LivingEntity creature : bot.level().getEntitiesOfClass(LivingEntity.class, bot.getBoundingBox().inflate(16), e -> e != bot && e.isAlive())) {
+            Memory.Sighting seen = bot.memory().creatures().get(creature.getUUID());
+            text.append(String.format(" %s%s %.0f away, %.0f up%s,", creature == bot.brain().foe() ? "*" : "", creature.getName().getString(), creature.distanceTo(bot),
+                    creature.getY() - bot.getY(), seen == null ? " unseen" : bot.brain().visible(seen) == null ? " out of sight" : ""));
+        }
+        print(text.toString());
     }
 
     /** What it believes is under it, and what is there. */
