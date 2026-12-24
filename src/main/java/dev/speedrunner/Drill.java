@@ -113,7 +113,9 @@ final class Drill {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
             return;
         }
-        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "").replace("off", "");
+        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "").replace("off", "").replace("snow", "");
+        run(fights[fight].contains("snow") ? "item replace entity Speedrunner hotbar.5 with snowball 16" : "clear Speedrunner snowball",
+                fights[fight].contains("snow") ? "item replace entity Speedrunner hotbar.6 with snowball 16" : "clear Speedrunner snowball");
         boolean off = fights[fight].startsWith("off");
         boolean bridge = fights[fight].endsWith("bridge");
         run("fill -12 200 -12 12 205 12 " + (bridge ? "air" : "stone outline"), "fill -11 201 -11 11 205 11 air", "fill -12 200 -12 12 200 12 " + (bridge ? "air" : "nether_bricks"),

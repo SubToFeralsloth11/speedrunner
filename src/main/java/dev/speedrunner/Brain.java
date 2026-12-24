@@ -71,6 +71,7 @@ final class Brain {
     private final Mouse mouse = new Mouse();
     private final Strategy strategy;
     private final Volleys volleys;
+    private final Snowballs snowballs;
     private final Map<ResourceKey<Level>, Memory> memories = new HashMap<>();
     private final Long2LongOpenHashMap skipped = new Long2LongOpenHashMap();
     private final Set<UUID> ignored = new HashSet<>();
@@ -97,6 +98,7 @@ final class Brain {
     private BlockPos landing, ledge;
     private boolean inLava;
     private LivingEntity heard;
+    private UUID lastHit;
     private int heardUntil;
     private Direction landingSide;
     private double pitch = RUN_PITCH;
@@ -118,6 +120,7 @@ final class Brain {
         fighter = new Fighter(this);
         strategy = new Strategy(this);
         volleys = new Volleys(this);
+        snowballs = new Snowballs(this);
     }
 
     Memory memory() {
@@ -159,6 +162,15 @@ final class Brain {
 
     Map<String, Integer> milestones() {
         return milestones;
+    }
+
+    /** The blaze it threw at last. */
+    UUID lastHit() {
+        return lastHit;
+    }
+
+    void lastHit(UUID creature) {
+        lastHit = creature;
     }
 
     LivingEntity foe() {
@@ -225,7 +237,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !volleys.block(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -688,7 +700,7 @@ final class Brain {
         return hands.count(want.matches);
     }
 
-    private int count(java.util.function.Predicate<ItemStack> what) {
+    int count(java.util.function.Predicate<ItemStack> what) {
         return hands.count(what);
     }
 

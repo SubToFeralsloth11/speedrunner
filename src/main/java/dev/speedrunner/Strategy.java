@@ -391,7 +391,7 @@ final class Strategy {
     private Activity pickUp(Memory memory) {
         return memory.creatures().values().stream()
                 .filter(sighting -> !sighting.item().isEmpty() && !brain.isIgnored(sighting.id()) && isUseful(sighting.item()))
-                .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < 9)
+                .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < (Want.BLAZE_ROD.matches.test(sighting.item()) ? 24 : 9))
                 .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position())))
                 .map(sighting -> (Activity) new Activities.PickUp(brain, sighting)).orElse(null);
     }

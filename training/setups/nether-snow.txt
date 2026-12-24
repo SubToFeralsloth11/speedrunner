@@ -1,0 +1,14 @@
+give Speedrunner iron_pickaxe
+give Speedrunner stone_pickaxe 3
+give Speedrunner oak_planks 16
+give Speedrunner stone_axe
+give Speedrunner cobblestone 128
+give Speedrunner cooked_beef 20
+give Speedrunner shield
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+near minecraft:the_nether minecraft:fortress 90

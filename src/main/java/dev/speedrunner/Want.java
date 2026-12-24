@@ -37,6 +37,7 @@ enum Want {
     SHIELD(is(Items.SHIELD)),
     BLAZE_ROD(is(Items.BLAZE_ROD)),
     ENDER_PEARL(is(Items.ENDER_PEARL)),
+    SNOWBALL(is(Items.SNOWBALL)),
     IRON_HELMET(is(Items.IRON_HELMET)),
     IRON_CHESTPLATE(is(Items.IRON_CHESTPLATE)),
     IRON_LEGGINGS(is(Items.IRON_LEGGINGS)),

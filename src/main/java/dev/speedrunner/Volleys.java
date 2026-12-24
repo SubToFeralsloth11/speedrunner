@@ -40,6 +40,7 @@ final class Volleys {
         LivingEntity foe = brain.foe();
         if (foe != null && foe.isAlive() && !(foe instanceof Blaze) && foe.distanceTo(bot) < HIT_IT_INSTEAD) return false;
         if (brain.visible(danger) instanceof Blaze blaze && brain.fighter.strike(blaze)) return true;
+        if (danger.pos().distanceTo(bot.position()) < 5) brain.hands.select(Want::isWeapon);
         if (!brain.hands.block()) return false;
         brain.hands.lookAt(danger.pos().add(0, 0.9, 0), 4);
         if (bot.onGround()) brain.walker.legs.stay(bot.position());
