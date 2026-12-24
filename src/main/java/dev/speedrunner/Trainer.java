@@ -121,7 +121,7 @@ final class Trainer {
         Route.Step next = bot.brain().walker.legs.nextStep();
         blackBox.add(String.format("%.1f %.1f %.1f%s keys %.0f %.0f%s v %.2f %.2f %.2f to %s, %s", bot.getX(), bot.getY(), bot.getZ(), bot.onGround() ? " ground" : "",
                 bot.zza, bot.xxa, bot.isShiftKeyDown() ? " sneak" : "", bot.getDeltaMovement().x, bot.getDeltaMovement().y, bot.getDeltaMovement().z,
-                next == null ? "nothing" : next.x() + " " + next.y() + " " + next.z() + " " + next.move() + (next.place() ? " place" : ""), bot.brain().doing()));
+                next == null ? "nothing" : next.x() + " " + next.y() + " " + next.z() + " " + next.move() + (next.place() ? " place" : ""), bot.brain().doing()) + under());
         if (blackBox.size() > BLACK_BOX) blackBox.removeFirst();
         boolean bad = bot.fallDistance > 6 || bot.isInLava();
         if (bad && !falling) {
@@ -129,6 +129,19 @@ final class Trainer {
             for (int i = 0; i < blackBox.size(); i += 2) System.out.println("[run]      " + blackBox.get(i));
         }
         falling = bad || falling && !bot.onGround();
+    }
+
+    /** What it believes is under it, and what is there. */
+    private String under() {
+        StringBuilder text = new StringBuilder(", under");
+        BlockPos feet = BlockPos.containing(bot.position().add(bot.getDeltaMovement().multiply(2.5, 0, 2.5)).add(0, 0.2, 0));
+        for (int down = 0; down <= 5; down++) {
+            BlockPos pos = feet.below(down);
+            byte kind = bot.memory().kind(pos.getX(), pos.getY(), pos.getZ());
+            text.append(' ').append(kind).append(kind == Cells.SOLID ? Cells.state(bot.memory().cell(pos.getX(), pos.getY(), pos.getZ())).getBlock().getDescriptionId() : "")
+                    .append('/').append(bot.level().getBlockState(pos).getBlock().getDescriptionId());
+        }
+        return text.toString().replace("block.minecraft.", "");
     }
 
     private String inventory() {

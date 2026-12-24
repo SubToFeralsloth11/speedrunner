@@ -18,7 +18,7 @@ final class Drill {
     private int fight = -1, round = ROUNDS, tick;
     private int wins, time, hits, crits;
     private float lost, health;
-    private boolean met, over, falling;
+    private boolean met, over, falling, burning;
 
     private Drill(String[] fights) {
         this.fights = fights;
@@ -75,6 +75,13 @@ final class Drill {
         run(server, "kill @e[type=!player]", "kill @e[type=item]", "effect clear Speedrunner", "item replace entity Speedrunner hotbar.0 with stone_axe",
                 "item replace entity Speedrunner weapon.offhand with " + (fights[Math.max(fight, 0)].contains("shield") ? "shield" : "air"), "tp Speedrunner 0.5 201 0.5 0 0");
         bot.setHealth(20);
+        bot.clearFire();
+        burning = fights[fight].equals("burn");
+        if (burning) {
+            startFall(server, 0);
+            bot.setRemainingFireTicks(300);
+            return;
+        }
         bot.getFoodData().setFoodLevel(18);
         if (fights[fight].startsWith("fall")) {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
@@ -111,7 +118,7 @@ final class Drill {
     }
 
     private boolean landed() {
-        return tick > 60 && bot.brain().count(Want.WATER_BUCKET) > 0 && bot.getHealth() > 19 && bot.getY() < 203;
+        return tick > 60 && bot.brain().count(Want.WATER_BUCKET) > 0 && (burning ? !bot.isOnFire() && bot.getHealth() > 14 : bot.getHealth() > 19) && bot.getY() < 203;
     }
 
     private void report() {

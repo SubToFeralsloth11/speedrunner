@@ -2,6 +2,7 @@ package dev.speedrunner;
 
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
@@ -46,7 +47,7 @@ final class Brain {
     private static final Set<EntityType<?>> SLOW = Set.of(EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.CREEPER, EntityTypes.WITCH);
     /** A shorter fall costs a heart or two, and that is cheaper than losing the bucket. */
     private static final double WORTH_A_CLUTCH = 6.5;
-    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200;
+    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     private static final int LITTLE_AIR = 160;
 
@@ -201,7 +202,7 @@ final class Brain {
             hands.equipArmor();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !putOutFire() && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -373,6 +374,24 @@ final class Brain {
                 clutches++;
                 note(String.format("clutch after falling %.0f blocks", fell));
             }
+        }
+        return true;
+    }
+
+    /** Pours water over its feet when it burns, and then takes it back like after a fall. */
+    private boolean putOutFire() {
+        if (bot.getRemainingFireTicks() < WORTH_PUTTING_OUT || bot.isInWater() || !bot.onGround() || bot.level().dimension() == Level.NETHER) return false;
+        if (count(Want.WATER_BUCKET) == 0) return false;
+        walker.legs.stay(bot.position());
+        hands.lookAt(bot.position().add(0, -1, 0), 1);
+        hands.select(Want.WATER_BUCKET.matches);
+        BlockHitResult hit = hands.crosshair();
+        if (bot.getXRot() < 75 || hit.getType() == HitResult.Type.MISS || hit.getDirection() != Direction.UP) return true;
+        hands.use();
+        if (count(Want.WATER_BUCKET) == 0) {
+            ownWater = hit.getBlockPos().above();
+            ownWaterTicks = GET_WATER_BACK;
+            note("put out the fire");
         }
         return true;
     }
