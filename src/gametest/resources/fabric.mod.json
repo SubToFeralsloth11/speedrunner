@@ -8,7 +8,8 @@
       "dev.speedrunner.test.SpawnTest",
       "dev.speedrunner.test.SensesTest",
       "dev.speedrunner.test.ActionTest",
-      "dev.speedrunner.test.ExploreTest"
+      "dev.speedrunner.test.ExploreTest",
+      "dev.speedrunner.test.ClipRecorder"
     ]
   },
   "depends": {

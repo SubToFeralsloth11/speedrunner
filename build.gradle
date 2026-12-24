@@ -25,6 +25,11 @@ fabricApi.configureTests {
 
 loom.runs.named('clientGameTest') { vmArgs '-Dspeedrunner.diary=true' }
 
+// -Pclips=<folder> films the bot for the website, -Pclip=<trees, coast, clutches or flat> only a part
+if (project.hasProperty('clips')) {
+    loom.runs.named('clientGameTest') { vmArgs "-Dspeedrunner.clips=${project.clips}", "-Dspeedrunner.clip=${project.findProperty('clip') ?: ''}" }
+}
+
 // -PplayAs=<name>,<uuid> runs the test as a real account, to check that its skin is copied
 if (project.hasProperty('playAs')) {
     def (name, uuid) = project.playAs.split(',')
