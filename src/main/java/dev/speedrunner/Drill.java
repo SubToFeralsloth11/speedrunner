@@ -3,39 +3,45 @@ package dev.speedrunner;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
  * Many short fights in a closed arena, to see how well the bot does against each kind of monster.
- * -Dspeedrunner.drill=zombie,2xzombie,skeleton
+ * -Dspeedrunner.drill=zombie,2xzombie,skeleton, or nether:2xblazeshieldbridge for the Nether and a narrow bridge without railings.
  */
 final class Drill {
     private static final int ROUNDS = 20, ROUND_TICKS = 700;
     private static final Vec3 START = new Vec3(0.5, 201, 0.5);
 
     private final String[] fights;
+    private final boolean nether;
+    private ServerLevel level;
     private BotPlayer bot;
     private int fight = -1, round = ROUNDS, tick;
     private int wins, time, hits, crits;
     private float lost, health;
     private boolean met, over, falling, burning, drowning, hurt, ledge;
 
-    private Drill(String[] fights) {
+    private Drill(String[] fights, boolean nether) {
+        this.nether = nether;
         this.fights = fights;
     }
 
     static void register() {
         String fights = System.getProperty("speedrunner.drill");
         if (fights == null) return;
-        Drill drill = new Drill(fights.split(","));
+        Drill drill = new Drill(fights.replace("nether:", "").split(","), fights.startsWith("nether:"));
         ServerLifecycleEvents.SERVER_STARTED.register(drill::start);
         ServerTickEvents.END_SERVER_TICK.register(drill::tick);
     }
 
     private void start(MinecraftServer server) {
-        run(server, "gamerule spawn_mobs false", "gamerule mob_griefing false", "gamerule advance_time false", "time set midnight", "difficulty normal", "forceload add -16 -16 16 16",
+        level = server.getLevel(nether ? Level.NETHER : Level.OVERWORLD);
+        run("gamerule spawn_mobs false", "gamerule mob_griefing false", "gamerule advance_time false", "time set midnight", "difficulty normal", "forceload add -16 -16 16 16",
                 "fill -12 200 -12 12 200 12 stone", "fill -12 201 -12 12 205 12 stone outline", "fill -11 201 -11 11 205 11 air");
-        bot = BotPlayer.create(server, server.overworld(), START);
+        bot = BotPlayer.create(server, level, START);
         server.tickRateManager().requestGameToSprint(Integer.MAX_VALUE);
     }
 
@@ -44,7 +50,7 @@ final class Drill {
         if (tick > 0 && !over) {
             lost += Math.max(0, health - bot.getHealth());
             health = bot.getHealth();
-            boolean empty = server.overworld().getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe") && e.isAlive()).isEmpty();
+            boolean empty = level.getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe") && e.isAlive()).isEmpty();
             if (!empty) met = true;
             boolean won = drowning ? !bot.isUnderWater() && tick > 60 && bot.getY() > 207 : ledge ? bot.onGround() && tick > 40 && bot.getY() > 206 : falling ? landed() : empty && met;
             if (!won && health > 0 && tick++ < (falling && !drowning ? 160 : ROUND_TICKS)) return;
@@ -69,22 +75,22 @@ final class Drill {
                 over = true;
                 return;
             }
-            bot = BotPlayer.create(server, server.overworld(), START);
+            bot = BotPlayer.create(server, level, START);
             hits = crits = 0; // a new bot counts from zero
         }
-        run(server, "fill -11 201 -11 11 205 11 air"); // what the last round left standing
-        run(server, "kill @e[type=!player]", "kill @e[type=item]", "effect clear Speedrunner", "item replace entity Speedrunner hotbar.0 with stone_axe",
+        run("fill -11 201 -11 11 205 11 air"); // what the last round left standing
+        run("kill @e[type=!player]", "kill @e[type=item]", "effect clear Speedrunner", "item replace entity Speedrunner hotbar.0 with stone_axe",
                 "item replace entity Speedrunner weapon.offhand with " + (fights[Math.max(fight, 0)].contains("shield") ? "shield" : "air"), "tp Speedrunner 0.5 201 0.5 0 0");
         bot.setHealth(20);
         bot.clearFire();
         bot.setAirSupply(bot.getMaxAirSupply());
-        if (drowning) run(server, "fill -11 201 -11 11 212 11 air", "fill -12 206 -12 12 212 12 air", "fill -12 200 -12 12 200 12 stone", "clear Speedrunner cobblestone");
+        if (drowning) run("fill -11 201 -11 11 212 11 air", "fill -12 206 -12 12 212 12 air", "fill -12 200 -12 12 200 12 stone", "clear Speedrunner cobblestone");
         burning = fights[fight].equals("burn");
         drowning = fights[fight].equals("drown");
         if (drowning) {
             startFall(server, 0);
             // A flooded hole, three blocks of rock over it, and a lake on top of that.
-            run(server, "fill -4 201 -4 4 211 4 stone", "fill 0 201 0 0 204 0 water", "fill -3 208 -3 3 210 3 water", "fill -4 211 -4 4 211 4 air",
+            run("fill -4 201 -4 4 211 4 stone", "fill 0 201 0 0 204 0 water", "fill -3 208 -3 3 210 3 water", "fill -4 211 -4 4 211 4 air",
                     "item replace entity Speedrunner hotbar.1 with stone_pickaxe", "item replace entity Speedrunner hotbar.2 with cobblestone 32");
             return;
         }
@@ -97,7 +103,7 @@ final class Drill {
         ledge = fights[fight].equals("ledge");
         if (ledge) { // off a cliff without water, with only blocks to save it
             startFall(server, 24);
-            run(server, "clear Speedrunner water_bucket", "item replace entity Speedrunner hotbar.1 with cobblestone 32", "fill -3 206 -11 -1 224 11 stone",
+            run("clear Speedrunner water_bucket", "item replace entity Speedrunner hotbar.1 with cobblestone 32", "fill -3 206 -11 -1 224 11 stone",
                     "tp Speedrunner -1.5 225 0.5 -90 20");
             bot.push(0.45, 0.35, 0);
             return;
@@ -106,11 +112,14 @@ final class Drill {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
             return;
         }
-        String name = fights[fight].replace("shield", "").replace("hurt", "");
+        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "");
+        boolean bridge = fights[fight].endsWith("bridge");
+        run("fill -12 200 -12 12 205 12 " + (bridge ? "air" : "stone outline"), "fill -11 201 -11 11 205 11 air", "fill -12 200 -12 12 200 12 " + (bridge ? "air" : "nether_bricks"),
+                bridge ? "fill -2 200 -20 2 200 20 nether_bricks" : "fill 0 199 0 0 199 0 air", "tp Speedrunner 0.5 201 0.5 0 0");
         hurt = fights[fight].startsWith("hurt");
-        run(server, "clear Speedrunner cobblestone", "clear Speedrunner cooked_beef");
+        run("clear Speedrunner cobblestone", "clear Speedrunner cooked_beef");
         if (hurt) {
-            run(server, "item replace entity Speedrunner hotbar.1 with cobblestone 32", "item replace entity Speedrunner hotbar.2 with cooked_beef 8");
+            run("item replace entity Speedrunner hotbar.1 with cobblestone 32", "item replace entity Speedrunner hotbar.2 with cooked_beef 8");
             bot.setHealth(8);
         }
         int count = 1;
@@ -118,11 +127,11 @@ final class Drill {
             count = Integer.parseInt(name.substring(0, name.indexOf('x')));
             name = name.substring(name.indexOf('x') + 1);
         }
-        for (int i = 0; i < count; i++) run(server, "summon " + name + " " + (i * 3 - 2) + ".5 201 8.5 {Tags:[\"foe\"],PersistenceRequired:1b}");
+        for (int i = 0; i < count; i++) run("summon " + name + " " + (bridge ? i % 3 - 1 : i * 3 - 2) + ".5 201 " + (bridge ? 8 + i / 3 * 2 : 8) + ".5 {Tags:[\"foe\"],PersistenceRequired:1b}");
         // An enderman does not start it, so the bot has to.
         if (name.equals("enderman")) {
-            server.overworld().getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe")).stream().findFirst().ifPresent(foe -> {
-                bot.memory().remember(foe, server.overworld().getGameTime());
+            level.getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe")).stream().findFirst().ifPresent(foe -> {
+                bot.memory().remember(foe, level.getGameTime());
                 Memory.Sighting sighting = bot.memory().creatures().get(foe.getUUID());
                 bot.brain().order(new Order("drill", false, () -> new Activities.Hunt(bot.brain(), sighting), line -> {}));
             });
@@ -134,7 +143,7 @@ final class Drill {
 
     /** Drops it from this many blocks up with a water bucket. It has to land unhurt and take the water back. */
     private void startFall(MinecraftServer server, int height) {
-        run(server, "item replace entity Speedrunner hotbar.3 with water_bucket", "fill -12 206 -12 12 225 12 air",
+        run("item replace entity Speedrunner hotbar.3 with water_bucket", "fill -12 206 -12 12 225 12 air",
                 "tp Speedrunner 0.5 " + (201 + height) + " 0.5 0 20");
         health = 20;
         met = over = false;
@@ -151,7 +160,7 @@ final class Drill {
                 lost / ROUNDS, time / 20.0 / ROUNDS, bot.brain().fighter.crits() - crits, bot.brain().fighter.hits() - hits);
     }
 
-    private static void run(MinecraftServer server, String... commands) {
-        for (String command : commands) server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
+    private void run(String... commands) {
+        for (String command : commands) level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack().withLevel(level).withSuppressedOutput(), command);
     }
 }

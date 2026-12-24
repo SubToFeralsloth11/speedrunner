@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
@@ -53,7 +54,7 @@ final class Brain {
     /** A shorter fall costs a heart or two, and that is cheaper than losing the bucket. */
     private static final double WORTH_A_CLUTCH = 6.5;
     private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12, TURN_ROUND = 7, HEARING = 8, NOTICED_LATELY = 60;
-    private static final double CLOSE = 5;
+    private static final double CLOSE = 5, ARMS_LENGTH = 4;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -222,7 +223,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -488,6 +489,27 @@ final class Brain {
         return true;
     }
 
+    /** Steps off the burning ground it stands on, or beats the fire out when there is nowhere to go. */
+    private boolean leaveFire(Memory memory) {
+        if (!bot.onGround()) return false;
+        BlockPos fire = null;
+        AABB body = bot.getBoundingBox();
+        for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY + 0.1, body.minZ), BlockPos.containing(body.maxX, body.minY + 0.1, body.maxZ))) {
+            if (bot.level().getBlockState(pos).is(BlockTags.FIRE)) fire = pos.immutable();
+        }
+        if (fire == null) return false;
+        Vec3 best = null;
+        for (int i = 0; i < 8; i++) {
+            Vec3 way = Vec3.directionFromRotation(0, i * 45), spot = bot.position().add(way.scale(1.1));
+            double floor = Ground.floorNear(memory, spot.x, bot.getY(), spot.z);
+            if (Double.isNaN(floor) || Math.abs(floor - bot.getY()) > Route.STEP_HEIGHT || !Ground.straight(memory, bot.position(), spot, 0.3, false)) continue;
+            if (best == null || way.dot(bot.getDeltaMovement()) > best.dot(bot.getDeltaMovement())) best = way;
+        }
+        if (best != null) walker.legs.push(best, false, false);
+        else hands.dig(fire, memory);
+        return true;
+    }
+
     /** Pours water over its feet when it burns, and then takes it back like after a fall. */
     private boolean putOutFire() {
         if (bot.getRemainingFireTicks() < WORTH_PUTTING_OUT || bot.isInWater() || !bot.onGround() || bot.level().dimension() == Level.NETHER) return false;
@@ -510,6 +532,7 @@ final class Brain {
     private boolean takeCover(Memory memory) {
         LivingEntity attacker = bot.getLastHurtByMob();
         if (attacker == null || !attacker.isAlive() || attacker instanceof Creeper || bot.getHealth() >= RETREAT) return false;
+        if (foe != null && foe.isAlive() && foe.distanceTo(bot) < ARMS_LENGTH && !(foe instanceof Creeper)) return false; // hitting it is quicker
         if (bot.tickCount - bot.getLastHurtByMobTimestamp() > UNDER_FIRE) return false;
         if (activity instanceof Activities.Rest == false && activity instanceof Activities.Eat == false && isClosedIn()) drop();
         return closeIn(memory, attacker.position());
@@ -563,6 +586,7 @@ final class Brain {
     private boolean catchOnWall(Memory memory) {
         if (bot.onGround()) ledge = bot.blockPosition();
         if (bot.onGround() || bot.isInWater() || bot.fallDistance < 0.7 || hands.spareBlocks() == 0) return false;
+        if (ledge != null && bot.getY() > ledge.getY() - 0.4) return false; // only a hop so far
         if (bot.level().dimension() != Level.NETHER && count(Want.WATER_BUCKET) > 0) return false; // water is better
         Vec3 drift = bot.position().add(bot.getDeltaMovement().multiply(4, 0, 4));
         if (landing == null || landing.getY() >= Mth.floor(bot.getY())) {
@@ -619,7 +643,7 @@ final class Brain {
         if (activity instanceof Activities.Hunt == false) drop();
         boolean slow = SLOW.contains(worst.getType());
         boolean weak = slow && bot.getHealth() < 7 || !(worst instanceof Creeper) && count(Want::isWeapon) == 0 && bot.getHealth() < 12;
-        if (bot.getHealth() < (worst instanceof Blaze ? RETREAT_FROM_BLAZE : RETREAT) && isShooter(worst.getType()) && bot.tickCount > cornered) {
+        if (bot.getHealth() < (worst instanceof Blaze ? RETREAT_FROM_BLAZE : RETREAT) && isShooter(worst.getType()) && bot.tickCount > cornered && worstDistance > ARMS_LENGTH) {
             // Out of its sight to heal. Something in the way of that means there is no choice but to fight.
             if (walker.go(new Goals.Away(worst.position(), 26), true, memory) != Walker.Result.BLOCKED) return true;
             cornered = bot.tickCount + 100;

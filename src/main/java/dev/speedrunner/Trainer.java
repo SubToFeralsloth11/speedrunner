@@ -28,7 +28,7 @@ import java.util.TreeMap;
  */
 final class Trainer {
     private static final int CHUNK_RADIUS = 5;
-    private static final int STUCK_REPORT = 80, BIG_HIT = 4, FIGHT_REPORT = 10;
+    private static final int STUCK_REPORT = 80, BIG_HIT = 4, FIGHT_REPORT = Integer.getInteger("speedrunner.fightReport", 10);
 
     private final int maxTicks;
     private BotPlayer bot;
@@ -154,10 +154,11 @@ final class Trainer {
     private void recordFight() {
         if (ticks % FIGHT_REPORT != 0 || bot.tickCount - bot.getLastHurtByMobTimestamp() > 100 && bot.brain().foe() == null) return;
         StringBuilder text = new StringBuilder(String.format("    fight, health %.0f at %.1f %.1f %.1f%s%s:", bot.getHealth(), bot.getX(), bot.getY(), bot.getZ(), bot.isBlocking() ? " blocking" : "",
-                bot.isOnFire() ? " burning" : ""));
+                (bot.isOnFire() ? " burning" : "") + String.format(" charge %.2f, %s", bot.getAttackStrengthScale(0), bot.getMainHandItem().getItem())
+                        + (bot.brain().foe() != null && bot.brain().hands.crosshairOn(bot.brain().foe(), Hands.HIT_REACH) ? " in reach" : "")));
         for (LivingEntity creature : bot.level().getEntitiesOfClass(LivingEntity.class, bot.getBoundingBox().inflate(16), e -> e != bot && e.isAlive())) {
             Memory.Sighting seen = bot.memory().creatures().get(creature.getUUID());
-            text.append(String.format(" %s%s %.0f away, %.0f up%s,", creature == bot.brain().foe() ? "*" : "", creature.getName().getString(), creature.distanceTo(bot),
+            text.append(String.format(" %s%s %.0f/%.0f %.0f away, %.0f up%s,", creature == bot.brain().foe() ? "*" : "", creature.getName().getString(), creature.getHealth(), (float) creature.getArmorValue(), creature.distanceTo(bot),
                     creature.getY() - bot.getY(), seen == null ? " unseen" : bot.brain().visible(seen) == null ? " out of sight" : ""));
         }
         print(text.toString());
