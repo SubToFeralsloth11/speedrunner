@@ -15,9 +15,12 @@ import java.util.function.LongPredicate;
  * stands at x 1, y 1, z -2, the frame is at z 0, and at z 1 is the wall everything is poured against.
  */
 final class PortalSite {
-    /** Frame blocks in the order they are cast, and the place of the water that turns each into obsidian. */
+    /**
+     * Frame blocks in the order they are cast, and the place of the water that turns each into obsidian. That is right next to it
+     * or above that, because water runs towards the nearest hole and may not go sideways at all.
+     */
     private static final int[][] CASTS = {
-            {1, 0, 1, 1}, {2, 0, 1, 1}, {0, 1, 1, 1}, {3, 1, 1, 1},
+            {1, 0, 1, 1}, {0, 1, 1, 1}, {2, 0, 2, 1}, {3, 1, 2, 1},
             {0, 2, 1, 3}, {0, 3, 1, 3}, {3, 2, 2, 3}, {3, 3, 2, 3},
             {1, 4, 0, 4}, {2, 4, 3, 4}};
     private static final int MARGIN = 2, MOST_HOLES = 3, SEARCH = 10, SEARCH_HEIGHT = 3, HOLE_COST = 3;

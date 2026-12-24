@@ -25,6 +25,9 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Comparator;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -48,7 +51,7 @@ final class Brain {
     private static final Set<EntityType<?>> SLOW = Set.of(EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.CREEPER, EntityTypes.WITCH);
     /** A shorter fall costs a heart or two, and that is cheaper than losing the bucket. */
     private static final double WORTH_A_CLUTCH = 6.5;
-    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30;
+    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -161,6 +164,7 @@ final class Brain {
 
     /** Drops what it was doing for this. Null goes back to the run. */
     void order(Order order) {
+        lookedAround = null; // what it was asked for may be right behind it
         this.order = order;
         restUntil = 0;
         failures = 0;
@@ -206,7 +210,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !putOutFire() && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !putOutFire() && !takeCover(memory) && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -433,6 +437,30 @@ final class Brain {
             note("put out the fire");
         }
         return true;
+    }
+
+    /** Hurt badly and still being shot at, it closes itself in with blocks, to eat and heal there. */
+    private boolean takeCover(Memory memory) {
+        LivingEntity attacker = bot.getLastHurtByMob();
+        if (attacker == null || !attacker.isAlive() || !isShooter(attacker.getType()) || bot.getHealth() >= RETREAT) return false;
+        if (bot.tickCount - bot.getLastHurtByMobTimestamp() > UNDER_FIRE || !bot.onGround() || bot.isInWater() || hands.spareBlocks() == 0) return false;
+        BlockPos feet = bot.blockPosition();
+        if (bot.level().getBlockState(feet.below()).getCollisionShape(bot.level(), feet.below()).isEmpty()) return false;
+        Vec3 way = attacker.position().subtract(bot.position());
+        List<BlockPos> walls = new ArrayList<>();
+        Direction.Plane.HORIZONTAL.stream().sorted(Comparator.comparingDouble(side -> -way.dot(Vec3.atLowerCornerOf(side.getUnitVec3i())))).forEach(side -> {
+            walls.add(feet.relative(side));
+            walls.add(feet.relative(side).above());
+        });
+        walls.add(feet.above(2));
+        for (BlockPos wall : walls) {
+            if (!bot.level().getBlockState(wall).canBeReplaced() || isSkipped(wall.asLong())) continue;
+            drop();
+            walker.legs.stay(Vec3.atBottomCenterOf(feet));
+            if (hands.place(wall, Hands::isSpare, memory) == Hands.Result.FAILED) skip(wall);
+            return true;
+        }
+        return false;
     }
 
     private boolean defend(Memory memory) {

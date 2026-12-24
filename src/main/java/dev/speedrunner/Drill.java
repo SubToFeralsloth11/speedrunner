@@ -18,7 +18,7 @@ final class Drill {
     private int fight = -1, round = ROUNDS, tick;
     private int wins, time, hits, crits;
     private float lost, health;
-    private boolean met, over, falling, burning, drowning;
+    private boolean met, over, falling, burning, drowning, hurt;
 
     private Drill(String[] fights) {
         this.fights = fights;
@@ -48,7 +48,7 @@ final class Drill {
             if (!empty) met = true;
             boolean won = drowning ? !bot.isUnderWater() && tick > 60 && bot.getY() > 207 : falling ? landed() : empty && met;
             if (!won && health > 0 && tick++ < (falling && !drowning ? 160 : ROUND_TICKS)) return;
-            if (won && health > 0) wins++;
+            if ((won || hurt) && health > 0) wins++; // hurt, it is enough to live
             time += tick;
             round++;
         }
@@ -72,6 +72,7 @@ final class Drill {
             bot = BotPlayer.create(server, server.overworld(), START);
             hits = crits = 0; // a new bot counts from zero
         }
+        run(server, "fill -11 201 -11 11 205 11 air"); // what the last round left standing
         run(server, "kill @e[type=!player]", "kill @e[type=item]", "effect clear Speedrunner", "item replace entity Speedrunner hotbar.0 with stone_axe",
                 "item replace entity Speedrunner weapon.offhand with " + (fights[Math.max(fight, 0)].contains("shield") ? "shield" : "air"), "tp Speedrunner 0.5 201 0.5 0 0");
         bot.setHealth(20);
@@ -97,7 +98,13 @@ final class Drill {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
             return;
         }
-        String name = fights[fight].replace("shield", "");
+        String name = fights[fight].replace("shield", "").replace("hurt", "");
+        hurt = fights[fight].startsWith("hurt");
+        run(server, "clear Speedrunner cobblestone", "clear Speedrunner cooked_beef");
+        if (hurt) {
+            run(server, "item replace entity Speedrunner hotbar.1 with cobblestone 32", "item replace entity Speedrunner hotbar.2 with cooked_beef 8");
+            bot.setHealth(8);
+        }
         int count = 1;
         if (name.contains("x")) {
             count = Integer.parseInt(name.substring(0, name.indexOf('x')));
@@ -112,7 +119,7 @@ final class Drill {
                 bot.brain().order(new Order("drill", false, () -> new Activities.Hunt(bot.brain(), sighting), line -> {}));
             });
         }
-        health = 20;
+        health = bot.getHealth();
         met = over = falling = false;
         tick = 1;
     }
