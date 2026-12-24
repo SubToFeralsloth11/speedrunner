@@ -19,11 +19,11 @@ enum Action {
     EAT(State.WORKS, "eats, if he has food and is hungry"),
     FIGHT(State.WORKS, "fights the nearest monster he has seen"),
     EXPLORE(State.WORKS, "looks for new places"),
-    RUN(State.WORKS, "goes back to his own run, which is the early game so far"),
+    RUN(State.WORKS, "goes back to his own run, up to the Nether so far"),
 
-    NETHER_PORTAL(State.UNRELIABLE, "casts a portal from lava and water, lights it and goes in. Not tested enough yet"),
-    BLAZE_RODS(State.NOT_BUILT, "finding a fortress and killing blazes"),
-    ENDER_PEARLS(State.NOT_BUILT, "getting ender pearls"),
+    NETHER_PORTAL(State.UNRELIABLE, "casts a Nether portal from lava and water, and goes in. It works with lava nearby, but finding lava can take him very long. He can try"),
+    BLAZE_RODS(State.UNRELIABLE, "kills blazes in a Nether fortress for 7 rods. He finds fortresses and beats blazes, but dies before he has enough. He can try"),
+    ENDER_PEARLS(State.UNRELIABLE, "hunts endermen for 4 ender pearls. He beats them, but has not collected enough by himself yet. He can try"),
     STRONGHOLD(State.NOT_BUILT, "finding the stronghold and opening the End portal"),
     DRAGON(State.NOT_BUILT, "the End dragon fight. He can go to the End if cheats are on, but he can't fight the dragon yet");
 

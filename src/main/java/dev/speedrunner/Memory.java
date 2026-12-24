@@ -50,6 +50,8 @@ public final class Memory {
     private final Long2IntOpenHashMap visits = new Long2IntOpenHashMap();
     /** One reachable water source per area of 8 by 8 blocks. */
     private final Long2LongOpenHashMap water = new Long2LongOpenHashMap();
+    /** One block of a fortress per section. */
+    private final Long2LongOpenHashMap fortress = new Long2LongOpenHashMap();
     private Vec3 curiosity;
 
     private long lastKey = Long.MIN_VALUE;
@@ -93,6 +95,7 @@ public final class Memory {
         if (Cells.kind(cell) == Cells.WATER && state.getFluidState().isSource() && kind(x, y + 1, z) != Cells.WATER) {
             water.put(SectionPos.asLong(x >> 3, 0, z >> 3), pos);
         }
+        if (state.is(Blocks.NETHER_BRICKS)) fortress.put(key, pos);
         if (!Cells.isLandmark(state)) {
             landmarks.remove(pos);
         } else if (landmarks.size() < MAX_LANDMARKS) {
@@ -185,6 +188,22 @@ public final class Memory {
             if (entry.getValue() == Blocks.LAVA && BlockPos.of(entry.getLongKey()).closerThan(around, distance)) count++;
         }
         return count;
+    }
+
+    /** A part of a fortress it has not been in much, or null. */
+    BlockPos findFortress(BlockPos from, LongPredicate skip) {
+        BlockPos best = null;
+        double bestCost = Double.MAX_VALUE;
+        for (long key : fortress.values()) {
+            BlockPos pos = BlockPos.of(key);
+            if (skip.test(pos.asLong())) continue;
+            double cost = Math.sqrt(pos.distSqr(from)) + visits(pos.getX(), pos.getZ()) / 4.0;
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = pos;
+            }
+        }
+        return best;
     }
 
     BlockPos findWater(BlockPos from) {

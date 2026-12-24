@@ -55,6 +55,7 @@ public class ClipRecorder implements FabricClientGameTest {
         if (only.isEmpty() || only.contains("coast")) coast();
         if (only.isEmpty() || only.contains("clutches")) clutches();
         if (only.isEmpty() || only.contains("flat")) flat();
+        if (only.isEmpty() || only.contains("portal")) portal();
     }
 
     private void trees() {
@@ -102,6 +103,21 @@ public class ClipRecorder implements FabricClientGameTest {
             cheats = true;
             begin(450, -625);
             film("sky-clutch", "clutch", 1, 300, watch(7));
+        }
+    }
+
+    private void portal() {
+        try (TestSingleplayerContext created = natural()) {
+            world = created;
+            server("gamemode spectator @a");
+            server("tp @a 438 -36 -640");
+            game.waitTicks(60);
+            server("fill 428 -48 -656 456 -32 -624 deepslate");
+            server("fill 434 -40 -645 447 -35 -634 air");
+            server("fill 442 -41 -643 446 -41 -638 lava");
+            begin(new Vec3(437.5, -40, -639.5));
+            for (String item : new String[] {"water_bucket", "bucket", "flint_and_steel", "iron_pickaxe", "cobblestone 32"}) server("give Speedrunner " + item);
+            film("portal", "nether_portal", 2, 5000, follow(4.5, 1.9));
         }
     }
 

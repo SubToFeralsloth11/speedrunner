@@ -25,7 +25,7 @@ fabricApi.configureTests {
 
 loom.runs.named('clientGameTest') { vmArgs '-Dspeedrunner.diary=true' }
 
-// -Pclips=<folder> films the bot for the website, -Pclip=<trees, coast, clutches or flat> only a part
+// -Pclips=<folder> films the bot for the website, -Pclip=<trees, coast, clutches, flat or portal> only a part
 if (project.hasProperty('clips')) {
     loom.runs.named('clientGameTest') { vmArgs "-Dspeedrunner.clips=${project.clips}", "-Dspeedrunner.clip=${project.findProperty('clip') ?: ''}" }
 }

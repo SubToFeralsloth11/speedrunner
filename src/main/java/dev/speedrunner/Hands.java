@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -306,8 +307,10 @@ final class Hands {
     Result scoop(BlockPos source) {
         retarget(source);
         if (!select(Want.BUCKET.matches)) return Result.FAILED;
-        lookAt(Vec3.atCenterOf(source).add(0, 0.2, 0), 1.5);
-        Vec3 eye = bot.getEyePosition(), end = eye.add(bot.getViewVector(1).scale(REACH));
+        Vec3 eye = bot.getEyePosition();
+        // The nearest part of it. From above that is straight down.
+        lookAt(new Vec3(Mth.clamp(eye.x, source.getX() + 0.2, source.getX() + 0.8), source.getY() + 0.6, Mth.clamp(eye.z, source.getZ() + 0.2, source.getZ() + 0.8)), 1.5);
+        Vec3 end = eye.add(bot.getViewVector(1).scale(REACH));
         BlockHitResult hit = bot.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, bot));
         if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(source)) return miss(PATIENCE * 2);
         use();

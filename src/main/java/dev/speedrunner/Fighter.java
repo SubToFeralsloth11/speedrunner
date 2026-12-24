@@ -2,6 +2,7 @@ package dev.speedrunner;
 
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -12,6 +13,7 @@ final class Fighter {
     private static final double JUMP_LEAD = 7;
     private static final double READY = 0.92;
     private static final int PATIENCE = 14;
+    private static final double BLAZE_RANGE = 14;
     /** How far a creeper's fuse has burned when it is too late to run. */
     private static final float LAST_MOMENT = 0.6f;
     /** Found with drills: how far to stay while the weapon recharges, where to start the jump, and how close to get. */
@@ -49,7 +51,8 @@ final class Fighter {
         Vec3 closest = new Vec3(Mth.clamp(eye.x, box.minX, box.maxX), Mth.clamp(eye.y, box.minY, box.maxY), Mth.clamp(eye.z, box.minZ, box.maxZ));
         double distance = closest.distanceTo(eye);
         Vec3 away = target.position().subtract(bot.position());
-        if (distance > 6 || Math.abs(away.y) > 2.5) return false;
+        boolean flying = target instanceof Blaze;
+        if (flying ? distance > BLAZE_RANGE : distance > 6 || Math.abs(away.y) > 2.5) return false;
 
         hands.select(Want::isWeapon);
         Vec3 middle = box.getCenter();
@@ -106,5 +109,20 @@ final class Fighter {
             legs.push(press, distance > JUMP_DISTANCE, jump);
         }
         return true;
+    }
+
+    /** It hovers and shoots, so there is no waiting for the best moment: get under it behind the shield, and hit whenever it is in reach. */
+    private void fightBlaze(LivingEntity blaze, Vec3 way, double across, double distance, boolean canHit, double ticksLeft) {
+        if (canHit) {
+            hits++;
+            if (!bot.onGround() && bot.getDeltaMovement().y < 0) crits++;
+            hands.hit(blaze);
+            return;
+        }
+        boolean high = blaze.getY() > bot.getY() + 1.2;
+        boolean jump = bot.onGround() && high && ticksLeft < 5 && across < 2.5 && distance < Hands.HIT_REACH + 1.3;
+        // The shield comes down just in time to be able to hit.
+        boolean covered = (distance > 4.5 || ticksLeft > 6) && hands.block();
+        legs.push(across > 1.2 ? way : Vec3.ZERO, !covered && distance > 4, jump);
     }
 }

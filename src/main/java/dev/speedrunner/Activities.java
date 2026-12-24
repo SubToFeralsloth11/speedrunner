@@ -1,6 +1,7 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -290,9 +291,16 @@ final class Activities {
         private final Route.Goal goal;
         private final boolean dig;
         private final int limit;
+        private final BlockPos giveUpOn;
 
         Go(Brain brain, Route.Goal goal, boolean dig, int limit) {
+            this(brain, goal, dig, limit, null);
+        }
+
+        /** When it cannot get there, it leaves the last place alone for a while. */
+        Go(Brain brain, Route.Goal goal, boolean dig, int limit, BlockPos giveUpOn) {
             super(brain);
+            this.giveUpOn = giveUpOn;
             this.goal = goal;
             this.dig = dig;
             this.limit = limit;
@@ -313,8 +321,97 @@ final class Activities {
         }
 
         @Override
+        void failed() {
+            if (giveUpOn != null) brain.skip(giveUpOn);
+        }
+
+        @Override
         public String toString() {
             return "go to " + goal;
+        }
+    }
+
+    /** Goes somewhere to see what is there, and does not come back to it soon. */
+    static final class LookInto extends Activity {
+        private final BlockPos pos;
+
+        LookInto(Brain brain, BlockPos pos) {
+            super(brain);
+            this.pos = pos;
+        }
+
+        @Override
+        int limit() {
+            return 1600;
+        }
+
+        @Override
+        State tick() {
+            return switch (brain.walker.go(new Goals.Near(pos, 5), true, brain.memory())) {
+                case MOVING -> State.BUSY;
+                case ARRIVED -> {
+                    brain.skip(pos);
+                    brain.lookAround();
+                    yield State.DONE;
+                }
+                case BLOCKED -> State.FAILED;
+            };
+        }
+
+        @Override
+        void failed() {
+            brain.skip(pos);
+        }
+
+        @Override
+        public String toString() {
+            return "look into " + pos.toShortString();
+        }
+    }
+
+    /** Keeps looking round for a while, until there is something to do. */
+    static final class Watch extends Activity {
+        private final int time;
+
+        Watch(Brain brain, int time) {
+            super(brain);
+            this.time = time;
+        }
+
+        @Override
+        State tick() {
+            if (ticks() == 1) brain.lookAround();
+            return ticks() > time ? State.DONE : State.BUSY;
+        }
+
+        @Override
+        public String toString() {
+            return "watch";
+        }
+    }
+
+    /** Waits for its health to come back. */
+    static final class Rest extends Activity {
+        private static final float RESTED = 17;
+
+        Rest(Brain brain) {
+            super(brain);
+        }
+
+        @Override
+        int limit() {
+            return Integer.MAX_VALUE;
+        }
+
+        @Override
+        State tick() {
+            if (ticks() == 1) brain.lookAround();
+            return brain.bot.getHealth() >= RESTED || brain.bot.getFoodData().getFoodLevel() < 18 ? State.DONE : State.BUSY;
+        }
+
+        @Override
+        public String toString() {
+            return "rest";
         }
     }
 
@@ -438,6 +535,9 @@ final class Activities {
         private BlockPos spot;
         private boolean placed;
         private Vec3 cramped;
+        /** Where to stand to click it, once it did not work from anywhere in reach. */
+        private BlockPos side;
+        private int sides;
         private int nextClick;
 
         Workshop(Brain brain, Block block, Want item) {
@@ -479,16 +579,33 @@ final class Activities {
                 }
                 return State.BUSY;
             }
-            switch (brain.walker.go(new Goals.Reach(spot), true, memory)) {
+            switch (brain.walker.go(side == null ? new Goals.Reach(spot) : new Goals.At(side), true, memory)) {
                 case MOVING: return State.BUSY;
-                case BLOCKED: brain.skip(spot); return State.FAILED;
+                case BLOCKED:
+                    if (side != null && tryAnotherSide(memory)) return State.BUSY;
+                    brain.skip(spot);
+                    return State.FAILED;
                 default:
             }
-            if (brain.hands.interact(spot) == Hands.Result.FAILED) {
+            if (brain.hands.interact(spot) == Hands.Result.FAILED && !tryAnotherSide(memory)) {
                 brain.skip(spot);
                 return State.FAILED;
             }
             return State.BUSY;
+        }
+
+        /** Something is in front of it, like the next furnace. Goes to stand right next to it on a side that is free. */
+        private boolean tryAnotherSide(Memory memory) {
+            while (sides < 4) {
+                BlockPos next = spot.relative(Direction.from2DDataValue(sides++));
+                for (int down = 0; down <= 1; down++) {
+                    BlockPos place = next.below(down);
+                    if (Double.isNaN(Route.floor(memory, place.getX(), place.getY(), place.getZ()))) continue;
+                    side = place;
+                    return true;
+                }
+            }
+            return false;
         }
 
         final BlockPos spot() {
@@ -499,6 +616,8 @@ final class Activities {
         final void moveTo(BlockPos other) {
             if (other.equals(spot)) return;
             brain.bot.doCloseContainer();
+            side = null;
+            sides = 0;
             spot = other;
             placed = true;
         }
@@ -506,6 +625,8 @@ final class Activities {
         /** Closes this one and puts down the next. */
         final void placeAnother() {
             brain.bot.doCloseContainer();
+            side = null;
+            sides = 0;
             spot = freeSpot(brain.memory());
             placed = false;
         }

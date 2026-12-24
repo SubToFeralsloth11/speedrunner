@@ -11,12 +11,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -38,10 +40,14 @@ final class Brain {
     /** After an order it does not use up what it got right away. */
     private static final int REST_TICKS = 100;
     private static final int LOOK_AROUND_TICKS = 45;
-    private static final Set<EntityType<?>> LEFT_ALONE = Set.of(EntityTypes.ENDERMAN, EntityTypes.ZOMBIFIED_PIGLIN, EntityTypes.PIGLIN);
+    private static final Set<EntityType<?>> LEFT_ALONE = Set.of(EntityTypes.ENDERMAN, EntityTypes.ZOMBIFIED_PIGLIN);
 
     /** Creatures it can outrun. */
     private static final Set<EntityType<?>> SLOW = Set.of(EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.CREEPER, EntityTypes.WITCH);
+    /** A shorter fall costs a heart or two, and that is cheaper than losing the bucket. */
+    private static final double WORTH_A_CLUTCH = 6.5;
+    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200;
+    private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     private static final int LITTLE_AIR = 160;
 
     final BotPlayer bot;
@@ -66,7 +72,7 @@ final class Brain {
     private Activity activity;
     private Order order;
     private PortalSite portal;
-    private int restUntil;
+    private int restUntil, cornered;
     private Activity ordered;
     private int clutches;
     private LivingEntity foe;
@@ -75,7 +81,9 @@ final class Brain {
     private int failures;
     private boolean hadPickaxe;
     private int surfaceHeight = 64;
-    private boolean ownWater;
+    /** Where it poured out water to land in. */
+    private BlockPos ownWater;
+    private int ownWaterTicks;
     private double pitch = RUN_PITCH;
     private int nextPitch;
     private Vec3 glance;
@@ -120,6 +128,11 @@ final class Brain {
 
     String death() {
         return death;
+    }
+
+    /** A milestone, the first time. */
+    void reach(String name) {
+        if (!reached(name)) milestone(name);
     }
 
     boolean reached(String name) {
@@ -188,7 +201,7 @@ final class Brain {
             hands.equipArmor();
         }
         walker.begin();
-        if (!digOutOfWall(memory) && !breathe() && !catchFall() && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -197,7 +210,7 @@ final class Brain {
     private void arrive() {
         walker.stop();
         drop();
-        ownWater = false;
+        ownWater = null;
         if (bot.level().dimension() == Level.OVERWORLD && surfaceHeight == 64) surfaceHeight = bot.getBlockY();
         lookAround();
     }
@@ -227,11 +240,12 @@ final class Brain {
     private void act() {
         if (activity == null) {
             activity = goal != null ? new Activities.Go(this, new Goals.At(goal), true, Integer.MAX_VALUE) : needsFood() ? new Activities.Eat(this)
+                    : needsRest() ? new Activities.Rest(this)
                     : failures > 0 && failures % 4 == 0 ? strategy.elsewhere() : nextStep();
             if (activity == null) return;
             note(activity.toString());
         }
-        boolean hasPickaxe = count(Want.WOODEN_PICKAXE) + count(Want.STONE_PICKAXE) + count(Want.IRON_PICKAXE) > 0;
+        boolean hasPickaxe = count(Want.STONE_PICKAXE) + count(Want.IRON_PICKAXE) > 0;
         if (hadPickaxe && !hasPickaxe && goal == null) {
             hadPickaxe = false;
             note("  the pickaxe broke");
@@ -267,6 +281,49 @@ final class Brain {
         return true;
     }
 
+    /** Swims to the nearest ground it remembers. */
+    private boolean escapeLava(Memory memory) {
+        if (!bot.isInLava()) return false;
+        Vec3 best = null;
+        BlockPos feet = bot.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-7, -1, -7), feet.offset(7, 3, 7))) {
+            double floor = Route.floor(memory, pos.getX(), pos.getY(), pos.getZ());
+            if (Double.isNaN(floor) || memory.kind(pos.getX(), pos.getY(), pos.getZ()) == Cells.WATER) continue;
+            Vec3 spot = new Vec3(pos.getX() + 0.5, floor + Math.max(0, floor - bot.getY() - 1) * 4, pos.getZ() + 0.5);
+            if (best == null || spot.distanceToSqr(bot.position()) < best.distanceToSqr(bot.position())) best = spot;
+        }
+        Vec3 way = best == null ? Vec3.directionFromRotation(0, bot.getYRot()) : best.subtract(bot.position()).multiply(1, 0, 1);
+        if (best != null) hands.lookAt(best.add(0, 1, 0), 15);
+        drop();
+        walker.legs.stepOff(way.lengthSqr() < 0.01 ? Vec3.ZERO : way.normalize());
+        walker.legs.alsoJump();
+        return true;
+    }
+
+    /** Hit by something it does not see, it turns round to it, like the red flash on the side of the screen tells a player to. */
+    private boolean turnToAttacker() {
+        LivingEntity attacker = bot.getLastHurtByMob();
+        if (attacker == null || !attacker.isAlive() || bot.tickCount - bot.getLastHurtByMobTimestamp() > TURN_TICKS) return false;
+        Memory.Sighting seen = memory().creatures().get(attacker.getUUID());
+        if (seen != null && visible(seen) != null || attacker.distanceTo(bot) > 20) return false;
+        hands.lookAt(attacker.getEyePosition(), 5);
+        return true;
+    }
+
+    /** Puts a block where lava comes at it, for example out of a wall it dug into. */
+    private boolean plugLava(Memory memory) {
+        if (portal != null || activity instanceof Activities.Fill || hands.spareBlocks() == 0 || !bot.onGround()) return false;
+        BlockPos feet = BlockPos.containing(bot.position().add(0, 0.2, 0)), closest = null;
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-2, 0, -2), feet.offset(2, 2, 2))) {
+            if (pos.distManhattan(feet) > 3 || memory.kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.DANGER) continue;
+            if (Cells.state(memory.cell(pos.getX(), pos.getY(), pos.getZ())).getBlock() != Blocks.LAVA || isSkipped(pos.asLong())) continue;
+            if (closest == null || pos.distSqr(feet) < closest.distSqr(feet)) closest = pos.immutable();
+        }
+        if (closest == null) return false;
+        if (hands.place(closest, Hands::isSpare, memory) == Hands.Result.FAILED) skip(closest);
+        return true;
+    }
+
     /** Goes back to the last place with air. */
     private boolean breathe() {
         if (!bot.isEyeInFluid(FluidTags.WATER)) {
@@ -283,12 +340,18 @@ final class Brain {
 
     /** Lands in its own water after a long fall, and takes the water back. */
     private boolean catchFall() {
-        if (ownWater) {
-            if (bot.isInWater() || bot.onGround()) {
-                hands.lookAt(bot.position().add(0, 0.1, 0), 3);
-                if (bot.getXRot() > 80 && hands.select(Want.BUCKET.matches)) hands.use();
-                if (count(Want.WATER_BUCKET) > 0 || !bot.isInWater()) ownWater = false;
+        if (ownWater != null) {
+            boolean there = bot.level().getFluidState(ownWater).isSource() && bot.level().getFluidState(ownWater).is(FluidTags.WATER);
+            if (!there || --ownWaterTicks < 0 || count(Want.BUCKET) == 0) {
+                ownWater = null;
+                return false;
             }
+            if (!bot.isInWater() && !bot.onGround()) return true;
+            // The current may have carried it off.
+            Vec3 way = Vec3.atBottomCenterOf(ownWater).subtract(bot.position()).multiply(1, 0, 1);
+            if (way.length() > 1.5) walker.legs.push(way.normalize(), false, false);
+            walker.legs.sink(true);
+            hands.scoop(ownWater);
             return true;
         }
         if (bot.onGround() || bot.isInWater() || bot.getDeltaMovement().y > -0.5 || bot.level().dimension() == Level.NETHER) return false;
@@ -296,7 +359,7 @@ final class Brain {
         Vec3 feet = bot.position();
         BlockHitResult ground = bot.level().clip(new ClipContext(feet, feet.add(0, -24, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, bot));
         double left = feet.y - ground.getLocation().y;
-        if (ground.getType() != HitResult.Type.MISS && bot.fallDistance + left < Route.SAFE_DROP + 0.6) return false;
+        if (ground.getType() != HitResult.Type.MISS && bot.fallDistance + left < WORTH_A_CLUTCH) return false;
         hands.lookAt(feet.add(0, -10, 0), 1);
         hands.select(Want.WATER_BUCKET.matches);
         BlockHitResult hit = hands.crosshair();
@@ -305,7 +368,8 @@ final class Brain {
             double fell = bot.fallDistance;
             hands.use();
             if (count(Want.WATER_BUCKET) == 0) {
-                ownWater = true;
+                ownWater = hit.getBlockPos().relative(hit.getDirection());
+                ownWaterTicks = GET_WATER_BACK;
                 clutches++;
                 note(String.format("clutch after falling %.0f blocks", fell));
             }
@@ -320,7 +384,7 @@ final class Brain {
             if (!(visible(sighting) instanceof LivingEntity creature) || !creature.isAlive()) continue;
             if (!(creature instanceof Enemy) || LEFT_ALONE.contains(sighting.type()) && bot.getLastHurtByMob() != creature) continue;
             double distance = creature.distanceTo(bot);
-            if (distance > (isShooter(sighting.type()) ? 12 : sighting.type() == EntityTypes.CREEPER ? 8 : 6) || Math.abs(creature.getY() - bot.getY()) > 4) continue;
+            if (distance > (isShooter(sighting.type()) ? 14 : sighting.type() == EntityTypes.CREEPER ? 8 : 6) || Math.abs(creature.getY() - bot.getY()) > (creature instanceof Blaze ? 8 : 4)) continue;
             if (creature == foe) distance -= 1.5; // no switching back and forth
             if (distance < worstDistance) {
                 worst = creature;
@@ -332,13 +396,18 @@ final class Brain {
         if (activity instanceof Activities.Hunt == false) drop();
         boolean slow = SLOW.contains(worst.getType());
         boolean weak = slow && bot.getHealth() < 7 || !(worst instanceof Creeper) && count(Want::isWeapon) == 0 && bot.getHealth() < 12;
+        if (bot.getHealth() < (worst instanceof Blaze ? RETREAT_FROM_BLAZE : RETREAT) && isShooter(worst.getType()) && bot.tickCount > cornered) {
+            // Out of its sight to heal. Something in the way of that means there is no choice but to fight.
+            if (walker.go(new Goals.Away(worst.position(), 26), true, memory) != Walker.Result.BLOCKED) return true;
+            cornered = bot.tickCount + 100;
+        }
         if (!weak && fighter.fight(worst)) return true;
         Route.Goal goal = weak ? new Goals.Away(worst.position(), 24) : new Goals.Near(worst.blockPosition(), 2);
         return walker.go(goal, false, memory) != Walker.Result.BLOCKED || fighter.fight(worst);
     }
 
     static boolean isShooter(EntityType<?> type) {
-        return type == EntityTypes.SKELETON || type == EntityTypes.STRAY || type == EntityTypes.PARCHED || type == EntityTypes.PILLAGER || type == EntityTypes.WITCH || type == EntityTypes.BOGGED;
+        return type == EntityTypes.SKELETON || type == EntityTypes.STRAY || type == EntityTypes.PARCHED || type == EntityTypes.BLAZE || type == EntityTypes.PILLAGER || type == EntityTypes.WITCH || type == EntityTypes.BOGGED;
     }
 
     // Knowing
@@ -382,12 +451,17 @@ final class Brain {
 
     private boolean needsFood() {
         int food = bot.getFoodData().getFoodLevel();
-        return bestFood() != null && (food <= 13 || food < 18 && bot.getHealth() < 16);
+        return bestFood() != null && (food <= 13 || food < 18 && bot.getHealth() < 17);
     }
 
     /** How many things in a row did not work out. */
     int failures() {
         return failures;
+    }
+
+    /** With enough food in it, health comes back by itself, and quickly. */
+    private boolean needsRest() {
+        return bot.getHealth() < (bot.level().dimension() == Level.NETHER ? REST_BELOW_IN_NETHER : REST_BELOW) && bot.getFoodData().getFoodLevel() >= 18;
     }
 
     int surfaceHeight() {

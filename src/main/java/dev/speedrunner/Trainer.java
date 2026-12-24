@@ -10,6 +10,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -25,6 +28,11 @@ final class Trainer {
     private final int maxTicks;
     private BotPlayer bot;
     private int ticks;
+    private static final int BLACK_BOX = 44;
+
+    private final List<String> blackBox = new ArrayList<>();
+    private final Map<Want, Integer> got = new EnumMap<>(Want.class);
+    private boolean falling;
     private float health;
     private Vec3 stood;
     private int stoodSince;
@@ -82,6 +90,13 @@ final class Trainer {
                     bot.brain().doing(), bot.brain().walker.describe()));
         }
         health = bot.getHealth();
+        for (Want want : new Want[] {Want.BLAZE_ROD, Want.ENDER_PEARL}) {
+            if (bot.brain().count(want) > got.getOrDefault(want, 0)) {
+                got.put(want, bot.brain().count(want));
+                print("GOT " + want + " " + got.get(want));
+            }
+        }
+        recordFall();
         if (stood == null || stood.distanceTo(bot.position()) > 1.5) {
             stood = bot.position();
             stoodSince = ticks;
@@ -99,6 +114,21 @@ final class Trainer {
         for (Map.Entry<String, Integer> entry : bot.brain().milestones().entrySet()) print("milestone " + entry.getKey() + " " + clock(entry.getValue()));
         bot = null;
         server.halt(false);
+    }
+
+    /** Prints what happened just before it fell far or landed in lava. */
+    private void recordFall() {
+        Route.Step next = bot.brain().walker.legs.nextStep();
+        blackBox.add(String.format("%.1f %.1f %.1f%s keys %.0f %.0f%s v %.2f %.2f %.2f to %s, %s", bot.getX(), bot.getY(), bot.getZ(), bot.onGround() ? " ground" : "",
+                bot.zza, bot.xxa, bot.isShiftKeyDown() ? " sneak" : "", bot.getDeltaMovement().x, bot.getDeltaMovement().y, bot.getDeltaMovement().z,
+                next == null ? "nothing" : next.x() + " " + next.y() + " " + next.z() + " " + next.move() + (next.place() ? " place" : ""), bot.brain().doing()));
+        if (blackBox.size() > BLACK_BOX) blackBox.removeFirst();
+        boolean bad = bot.fallDistance > 6 || bot.isInLava();
+        if (bad && !falling) {
+            print("  FELL " + (bot.isInLava() ? "in lava" : "far"));
+            for (int i = 0; i < blackBox.size(); i += 2) System.out.println("[run]      " + blackBox.get(i));
+        }
+        falling = bad || falling && !bot.onGround();
     }
 
     private String inventory() {

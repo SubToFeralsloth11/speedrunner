@@ -63,8 +63,8 @@ public class ActionTest implements FabricClientGameTest {
 
             ask("nonsense");
             check("unknown action", said("no action called nonsense"));
-            ask("nether_portal");
-            check("not built says so", said("can't do nether_portal yet") && !said("starts"));
+            ask("stronghold");
+            check("not built says so", said("can't do stronghold yet") && !said("starts"));
             ask("dragon");
             check("the End needs cheats", said("Cheats need to be on") && bot(b -> b.level().dimension() == Level.OVERWORLD));
             ask("clutch");
@@ -86,9 +86,12 @@ public class ActionTest implements FabricClientGameTest {
             check("has iron", has(s -> s.is(Items.IRON_INGOT), 3));
             finish("water_bucket", 4000);
             check("has a water bucket", has(s -> s.is(Items.WATER_BUCKET), 1));
+            server("give Speedrunner cobblestone 16"); // there is hardly any stone in a flat world
             finish("shield", 4000);
             check("has a shield", has(s -> s.is(Items.SHIELD), 1));
 
+            server("tp Speedrunner 0.5 -60 0.5"); // or a tree may be in between
+            game.waitTicks(5);
             server("execute at Speedrunner run summon cow ~4 ~ ~4");
             finish("hunt", 1500);
             check("has beef", has(s -> s.is(Items.BEEF), 1));
@@ -146,6 +149,19 @@ public class ActionTest implements FabricClientGameTest {
             ask(null);
             game.waitTicks(20);
             check("can be called back", bot(b -> b.level().dimension() == Level.OVERWORLD));
+
+            // A cave with a pool of lava, somewhere new: he would remember the open air that used to be here.
+            server("tp @a 1030 -50 0");
+            game.waitTicks(60);
+            server("fill 1020 -60 -12 1050 -46 12 stone");
+            server("fill 1028 -56 -4 1038 -52 4 air");
+            server("fill 1033 -57 -2 1036 -57 2 lava");
+            for (String item : new String[] {"water_bucket", "bucket", "flint_and_steel", "iron_pickaxe", "cobblestone 32"}) server("give Speedrunner " + item);
+            server("tp Speedrunner 1030.5 -56 0.5");
+            game.waitTicks(20);
+            ask("nether_portal");
+            waitFor("nether_portal", 6000);
+            check("cast a portal and went through", bot(b -> b.level().dimension() == Level.NETHER));
         }
     }
 

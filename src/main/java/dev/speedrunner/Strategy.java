@@ -31,7 +31,9 @@ final class Strategy {
     private static final int BUCKETS = 2;
     private static final Want[] ARMOR = {Want.IRON_CHESTPLATE, Want.IRON_LEGGINGS, Want.IRON_HELMET, Want.IRON_BOOTS};
     private static final int SHORE = 7;
-    private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, CLOSE_TO_LAVA = 16;
+    /** Enough for 14 eyes of ender: 12 for the portal and 2 to find it. */
+    static final int RODS = 7, PEARLS = 14;
+    private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 4, CLOSE_TO_LAVA = 16;
 
     private final Brain brain;
     private int foodSearch, foodSince = -1;
@@ -43,6 +45,7 @@ final class Strategy {
     /** Never null: with nothing left to do it explores. */
     Activity next() {
         Memory memory = brain.memory();
+        if (brain.bot.level().dimension() == Level.NETHER) return inNether();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
 
@@ -91,8 +94,8 @@ final class Strategy {
             BlockPos water = memory.findWater(brain.bot.blockPosition());
             return water != null ? new Activities.Fill(brain, water, Want.WATER_BUCKET) : surface();
         }
-        if (!brain.reached("early game done")) brain.milestone("early game done");
-        return surface();
+        brain.reach("early game done");
+        return towardsNether();
     }
 
     /** With an axe, taking the table along is faster than finding wood for the next one. */
@@ -161,11 +164,20 @@ final class Strategy {
         BlockPos at = brain.bot.blockPosition();
         BlockPos lava = memory.findLava(at, brain::isSkipped);
         if (site == null) {
-            if (lava == null || memory.countLava(lava, LAVA_AROUND) < LAVA_NEEDED) return lookForLava(at);
+            if (lava == null || memory.countLava(lava, LAVA_AROUND) < LAVA_NEEDED) {
+                // Deep rock wears out a stone pickaxe in no time.
+                if (!brain.reached("packed for the deep")) {
+                    Activity pack = at.getY() > LAVA_HEIGHT + 20 ? towards(Want.STONE_PICKAXE, DEEP_PICKAXES) : null;
+                    if (pack != null) return pack;
+                    brain.milestone("packed for the deep");
+                }
+                return lookForLava(at);
+            }
             if (lava.distManhattan(at) > CLOSE_TO_LAVA) return new Activities.Go(brain, new Goals.Near(lava, CLOSE_TO_LAVA - 6), true, 3000);
             site = PortalSite.choose(memory, at);
             if (site == null) return new Activities.Go(brain, new Goals.Away(brain.bot.position(), 5), true, 400);
             brain.portal(site);
+            brain.reach("lava found");
             brain.milestone("portal started");
         }
         PortalSite.Cast cast = null;
@@ -183,11 +195,62 @@ final class Strategy {
         return at.getY() > LAVA_HEIGHT + 4 ? digDown(LAVA_HEIGHT, 6000) : new Activities.Explore(brain, LAVA_HEIGHT, true);
     }
 
+    /** The next step towards having this many blaze rods. */
+    Activity towardsRods(int count) {
+        if (brain.count(Want.BLAZE_ROD) >= count) return null;
+        Memory memory = brain.memory();
+        Activity pickUp = pickUp(memory);
+        if (pickUp != null) return pickUp;
+        if (brain.bot.level().dimension() != Level.NETHER) return towardsNether();
+        Activity blaze = hunt(memory, EntityTypes.BLAZE, 40);
+        if (blaze != null) return blaze;
+        BlockPos at = brain.bot.blockPosition();
+        BlockPos spawner = memory.findLandmark(at, block -> block == Blocks.SPAWNER, brain::isSkipped);
+        if (spawner != null) {
+            brain.reach("blaze spawner found");
+            return spawner.closerThan(at, 7) ? new Activities.Watch(brain, 30) : new Activities.Go(brain, new Goals.Near(spawner, 5), true, 2400, spawner);
+        }
+        BlockPos fortress = memory.findFortress(at, brain::isSkipped);
+        if (fortress != null) {
+            brain.reach("fortress found");
+            return new Activities.LookInto(brain, fortress);
+        }
+        return new Activities.Explore(brain, null, brain.failures() > 0);
+    }
+
+    /** The next step towards having this many ender pearls. */
+    Activity towardsPearls(int count) {
+        if (brain.count(Want.ENDER_PEARL) >= count) return null;
+        Memory memory = brain.memory();
+        Activity pickUp = pickUp(memory);
+        if (pickUp != null) return pickUp;
+        Activity enderman = brain.bot.getHealth() > HURT ? hunt(memory, EntityTypes.ENDERMAN, 48) : null;
+        return enderman != null ? enderman : new Activities.Explore(brain, null, brain.failures() > 0);
+    }
+
+    private Activity hunt(Memory memory, EntityType<?> type, double range) {
+        return memory.creatures().values().stream().filter(sighting -> sighting.type() == type && !brain.isIgnored(sighting.id()))
+                .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < range)
+                .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position())))
+                .map(sighting -> (Activity) new Activities.Hunt(brain, sighting)).orElse(null);
+    }
+
     /** The nearest monster it remembers, or null. */
     Memory.Sighting nearestMonster() {
         return brain.memory().creatures().values().stream().filter(sighting -> brain.bot.level().getEntity(sighting.id()) instanceof Enemy)
                 .filter(sighting -> !brain.isIgnored(sighting.id()) && sighting.type() != EntityTypes.ENDER_DRAGON)
                 .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position()))).orElse(null);
+    }
+
+    private Activity inNether() {
+        brain.reach("Nether");
+        Activity rods = towardsRods(RODS);
+        if (rods != null) return rods;
+        brain.reach("blaze rods");
+        Activity pearls = towardsPearls(PEARLS);
+        if (pearls != null) return pearls;
+        brain.reach("ender pearls");
+        return new Activities.Explore(brain, null, brain.failures() > 0);
     }
 
     private int buckets() {

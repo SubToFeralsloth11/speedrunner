@@ -13,7 +13,8 @@ final class Legs {
     private static final int LOOK_AHEAD_STEPS = 12;
     private static final double LANDING_ROOM = 4.5;
     /** Going down this many steps from full speed is about how far it slides after letting go. */
-    private static final double SLIDE = 2.5;
+    private static final double SLIDE = 2.5, HOP_DRIFT = 5;
+    private static final double RUN_UP = 1.3, LEAP_SPEED = 0.15;
     private static final int ENOUGH_AIR = 180;
     private static final int STUCK_TICKS = 45;
     private static final double SNEAK_SPEED = 0.3;
@@ -25,7 +26,8 @@ final class Legs {
     private int ticksWithoutProgress;
     private Route.Step start;
     private Vec3 hold, lean, push, heading, anchor = Vec3.ZERO;
-    private boolean brave, sink, jumpNow, pushJump, pushSprint;
+    private int runUps;
+    private boolean backing, brave, sink, jumpNow, pushJump, pushSprint;
     private boolean hopping;
     private int hopSwitch;
 
@@ -98,6 +100,10 @@ final class Legs {
         brave = true;
     }
 
+    void alsoJump() {
+        pushJump = true;
+    }
+
     /** Lets itself go down in water instead of swimming up. */
     void sink(boolean sink) {
         this.sink = sink;
@@ -129,12 +135,13 @@ final class Legs {
     void tick(Memory memory, boolean sneak) {
         bot.xxa = 0;
         bot.zza = 0;
-        skipReached();
+        skipReached(memory);
         boolean jump = bot.isInWater() && !sink && !canStandInWater(memory), sprint = false;
         sink = false;
         if (push != null) {
             pressTowards(push, true);
             if (!brave && bot.onGround() && aboutToFall(memory)) bot.zza = bot.xxa = 0;
+            if (pushJump && !brave && bot.onGround() && !safeToHop(memory, push)) pushJump = false;
             jump |= pushJump || push.lengthSqr() > 0 && bot.onGround() && stepAhead(memory, push);
             sprint = pushSprint && bot.zza > 0 && canSprint();
             push = null;
@@ -151,10 +158,11 @@ final class Legs {
             double length = way.horizontalDistance();
             Vec3 along = length < 1e-4 ? Vec3.ZERO : new Vec3(way.x / length, 0, way.z / length);
             boolean gap = crossingGap();
+            if (gap && bot.onGround() && needsRunUp(memory, along)) along = along.scale(-1);
             pressTowards(along, gap);
             if (bot.onGround() && !bot.isInWater()) {
                 if (gap) {
-                    jump = readyToLeap(along) || bot.horizontalCollision;
+                    jump = !backing && (readyToLeap(along) || bot.horizontalCollision);
                 } else if (aboutToFall(memory)) {
                     bot.zza = bot.xxa = 0;
                     pressTowards(bot.getDeltaMovement().multiply(-1, 0, -1).normalize(), true);
@@ -187,10 +195,16 @@ final class Legs {
                 && (!bot.horizontalCollision || bot.minorHorizontalCollision);
     }
 
-    private void skipReached() {
+    private void skipReached(Memory memory) {
         Vec3 pos = bot.position();
         // Cutting a corner can pass several steps at once.
-        for (int i = Math.min(route.size() - 1, next + LOOK_AHEAD_STEPS); i >= next; i--) {
+        int last = Math.min(route.size() - 1, next + LOOK_AHEAD_STEPS);
+        for (int i = next; i <= last; i++) {
+            Route.Step step = route.get(i);
+            // Without its floor it is not there yet.
+            if (step.place() && memory.kind(step.x(), step.y() - 1, step.z()) != Cells.SOLID) last = i - 1;
+        }
+        for (int i = last; i >= next; i--) {
             Route.Step step = route.get(i);
             Vec3 offset = step.pos().subtract(pos);
             boolean leapNext = i + 1 < route.size() && route.get(i + 1).move() == Route.Move.GAP;
@@ -203,6 +217,7 @@ final class Legs {
     }
 
     private void countProgress() {
+        if (!crossingGap()) runUps = 0;
         if (anchor.distanceTo(bot.position()) > 0.9) {
             anchor = bot.position();
             ticksWithoutProgress = 0;
@@ -235,11 +250,33 @@ final class Legs {
         bot.xxa = Math.abs(left) < 0.1 ? 0 : (float) Math.signum(left);
     }
 
+    /** Too slow for the jump: it goes back a bit first, if there is room for that. */
+    private boolean needsRunUp(Memory memory, Vec3 along) {
+        Route.Step takeOff = previousStep();
+        if (takeOff == null) return backing = false;
+        double past = bot.position().subtract(takeOff.pos()).dot(along), speed = bot.getDeltaMovement().dot(along);
+        if (backing) {
+            boolean room = Ground.safeBelow(memory, bot.position().add(along.scale(-0.7)))
+                    && Ground.straight(memory, bot.position(), bot.position().add(along.scale(-0.7)), BODY, false);
+            if (past < -RUN_UP || !room) backing = false;
+        } else if (past > 0.2 && speed < LEAP_SPEED && ++runUps <= 3) {
+            backing = true;
+        }
+        return backing;
+    }
+
     /** At the edge, and moving the right way. */
     private boolean readyToLeap(Vec3 along) {
         Vec3 takeOff = next == 0 ? null : route.get(next - 1).pos();
         if (takeOff == null) return true;
-        return bot.position().subtract(takeOff).dot(along) > 0.35;
+        // The body stands on the edge until 0.8 past the middle, and the tick after this one must not be too late.
+        return bot.position().subtract(takeOff).dot(along) + Math.max(0.1, bot.getDeltaMovement().dot(along) * 1.3) > 0.7;
+    }
+
+    /** Wherever a jump may take it, there is ground. */
+    private boolean safeToHop(Memory memory, Vec3 way) {
+        Vec3 drift = bot.position().add(bot.getDeltaMovement().multiply(HOP_DRIFT, 0, HOP_DRIFT));
+        return Ground.safeBelow(memory, drift) && Ground.safeBelow(memory, drift.add(way)) && Ground.safeBelow(memory, bot.position().add(way.scale(0.6)));
     }
 
     /** It would slide off something high, or into something bad, even if it let go now. */

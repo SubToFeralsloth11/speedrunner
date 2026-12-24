@@ -53,7 +53,7 @@ final class Route {
     private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000;
     /** Costs are in ticks. */
     private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
-            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DIG_WET = 120, GUESS_DIGGING = 9;
+            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DEEP_GAP = 70, DIG_WET = 120, GUESS_DIGGING = 9;
     private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
     static final int SAFE_DROP = 3;
@@ -298,7 +298,7 @@ final class Route {
 
     /** A running jump over a gap of one or two blocks. */
     private void jumpGap(int node, Step from, int dx, int dz) {
-        if (from.move == Move.SWIM || blocked(from.x, from.y + 2, from.z)) return;
+        if (from.move == Move.SWIM || from.place || blocked(from.x, from.y + 2, from.z)) return;
         for (int far = 1; far <= 3; far++) {
             int x = from.x + dx * far, z = from.z + dz * far;
             if (memory.kind(x, from.y, z) == Cells.UNKNOWN || !passable(x, from.y, z) || blocked(x, from.y + 2, z)) return;
@@ -306,11 +306,20 @@ final class Route {
             for (int y = from.y; y >= from.y - 1; y--) {
                 double floor = floor(memory, x, y, z);
                 if (Double.isNaN(floor) || memory.kind(x, y, z) == Cells.WATER) continue;
-                double cost = RUN * far + GAP + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
+                double cost = RUN * far + GAP + (deep(from.x + dx, from.y, from.z + dz) ? DEEP_GAP : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
                 add(new Step(x, y, z, floor, Move.GAP, false, false), costs[node] + cost, node);
                 return;
             }
         }
+    }
+
+    /** Falling in here would hurt, or it cannot be ruled out. */
+    private boolean deep(int x, int y, int z) {
+        for (int down = 1; down <= SAFE_DROP + 1; down++) {
+            byte kind = memory.kind(x, y - down, z);
+            if (kind == Cells.SOLID || kind == Cells.LOW || kind == Cells.TALL || kind == Cells.WATER) return false;
+        }
+        return true;
     }
 
     /** Room for a body in this cell and the one above, as far as is known. */

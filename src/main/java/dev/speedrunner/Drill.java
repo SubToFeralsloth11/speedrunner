@@ -87,6 +87,14 @@ final class Drill {
             name = name.substring(name.indexOf('x') + 1);
         }
         for (int i = 0; i < count; i++) run(server, "summon " + name + " " + (i * 3 - 2) + ".5 201 8.5 {Tags:[\"foe\"],PersistenceRequired:1b}");
+        // An enderman does not start it, so the bot has to.
+        if (name.equals("enderman")) {
+            server.overworld().getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe")).stream().findFirst().ifPresent(foe -> {
+                bot.memory().remember(foe, server.overworld().getGameTime());
+                Memory.Sighting sighting = bot.memory().creatures().get(foe.getUUID());
+                bot.brain().order(new Order("drill", false, () -> new Activities.Hunt(bot.brain(), sighting), line -> {}));
+            });
+        }
         health = 20;
         met = over = falling = false;
         tick = 1;
