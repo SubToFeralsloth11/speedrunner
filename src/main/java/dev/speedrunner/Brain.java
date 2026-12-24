@@ -52,7 +52,7 @@ final class Brain {
     private static final Set<EntityType<?>> SLOW = Set.of(EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.CREEPER, EntityTypes.WITCH);
     /** A shorter fall costs a heart or two, and that is cheaper than losing the bucket. */
     private static final double WORTH_A_CLUTCH = 6.5;
-    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12;
+    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12, TURN_ROUND = 7;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -91,7 +91,8 @@ final class Brain {
     private BlockPos ownWater;
     private int ownWaterTicks;
     /** Where the block goes that it means to land on. */
-    private BlockPos landing;
+    private BlockPos landing, ledge;
+    private Direction landingSide;
     private double pitch = RUN_PITCH;
     private int nextPitch;
     private Vec3 glance;
@@ -525,25 +526,39 @@ final class Brain {
 
     /** Knocked off a ledge over something deadly, it puts a block against the wall it falls along, to land on. */
     private boolean catchOnWall(Memory memory) {
+        if (bot.onGround()) ledge = bot.blockPosition();
         if (bot.onGround() || bot.isInWater() || bot.fallDistance < 0.7 || hands.spareBlocks() == 0) return false;
+        if (bot.level().dimension() != Level.NETHER && count(Want.WATER_BUCKET) > 0) return false; // water is better
         Vec3 drift = bot.position().add(bot.getDeltaMovement().multiply(4, 0, 4));
-        int x = Mth.floor(drift.x), z = Mth.floor(drift.z), y = Mth.floor(bot.getY());
-        if (landing == null || landing.getY() >= y || landing.getX() != x || landing.getZ() != z) {
-            for (int down = 0; down <= DEADLY_DROP; down++) if (bot.level().getBlockState(new BlockPos(x, y - down, z)).blocksMotion()) return false;
+        if (landing == null || landing.getY() >= Mth.floor(bot.getY())) {
+            BlockPos below = BlockPos.containing(drift);
+            for (int down = 0; down <= DEADLY_DROP; down++) if (bot.level().getBlockState(below.below(down)).blocksMotion()) return false;
             landing = null;
-            int soon = Mth.floor(bot.getY() + bot.getDeltaMovement().y * 3 - 1);
-            for (int down = 0; down <= 3 && landing == null; down++) {
-                BlockPos pos = new BlockPos(x, soon - down, z);
+            double best = Double.MAX_VALUE;
+            int soon = Mth.floor(bot.getY() + bot.getDeltaMovement().y * TURN_ROUND - TURN_ROUND * TURN_ROUND * 0.035 - 1);
+            for (BlockPos pos : BlockPos.betweenClosed(below.getX() - 1, soon - 3, below.getZ() - 1, below.getX() + 1, soon + 2, below.getZ() + 1)) {
+                if (Route.blocks(memory.kind(pos.getX(), pos.getY(), pos.getZ()))) continue;
+                double score = Vec3.atCenterOf(pos).subtract(drift).horizontalDistance() * 5 + Math.abs(soon - pos.getY());
+                if (score >= best) continue;
                 for (Direction side : Direction.Plane.HORIZONTAL) {
                     BlockPos wall = pos.relative(side);
-                    if (Route.blocks(memory.kind(wall.getX(), wall.getY(), wall.getZ())) && !isLava(memory, wall)) landing = pos;
+                    byte kind = memory.kind(wall.getX(), wall.getY(), wall.getZ());
+                    // What it fell off most likely goes on below.
+                    boolean likely = kind == Cells.UNKNOWN && ledge != null && Math.max(Math.abs(wall.getX() - ledge.getX()), Math.abs(wall.getZ() - ledge.getZ())) <= 1;
+                    if (kind != Cells.SOLID && !likely) continue;
+                    best = score;
+                    landing = pos.immutable();
+                    landingSide = side;
                 }
             }
             if (landing == null) return false;
         }
         drop();
+        // At the wall it goes against, a little ahead because it is falling past it.
+        Vec3 face = Vec3.atCenterOf(landing).add(Vec3.atLowerCornerOf(landingSide.getUnitVec3i()).scale(0.5));
         hands.place(landing, Hands::isSpare, memory);
-        walker.legs.stepOff(Vec3.atBottomCenterOf(landing).subtract(drift).multiply(1, 0, 1));
+        hands.lookAt(face.subtract(0, bot.getDeltaMovement().y * 2, 0), 3);
+        walker.legs.stepOff(Vec3.atBottomCenterOf(landing).subtract(drift).multiply(1, 0, 1).normalize());
         return true;
     }
 

@@ -99,7 +99,7 @@ final class Drill {
             startFall(server, 24);
             run(server, "clear Speedrunner water_bucket", "item replace entity Speedrunner hotbar.1 with cobblestone 32", "fill -3 206 -11 -1 224 11 stone",
                     "tp Speedrunner -1.5 225 0.5 -90 20");
-            bot.push(0.75, 0.3, 0);
+            bot.push(0.45, 0.35, 0);
             return;
         }
         if (fights[fight].startsWith("fall")) {
