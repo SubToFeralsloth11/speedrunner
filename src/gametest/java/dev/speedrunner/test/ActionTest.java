@@ -99,6 +99,8 @@ public class ActionTest implements FabricClientGameTest {
             ask("eat");
             game.waitTicks(100);
             check("ate", bot(b -> b.getFoodData().getFoodLevel()) > 15);
+            server("tp Speedrunner 0.5 -60 0.5"); // or a tree may be in between
+            game.waitTicks(5);
             server("execute at Speedrunner run summon husk ~7 ~ ~ {Tags:[\"foe\"],PersistenceRequired:1b}");
             server("execute as Speedrunner at @s run tp @s ~ ~ ~ facing entity @e[tag=foe,limit=1]");
             game.waitTicks(15);

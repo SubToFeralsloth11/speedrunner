@@ -6,6 +6,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.material.FluidState;
@@ -136,7 +137,11 @@ final class Eyes {
                             opaque = state.canOcclude() || !state.getVisualShape(level, cursor, CollisionContext.empty()).isEmpty();
                         }
                     }
-                    if (hit && memory != null) memory.remember(x, y, z, state);
+                    if (hit && memory != null) {
+                        memory.remember(x, y, z, state);
+                        // It hides what it lies on, but it always lies on something.
+                        if (state.is(Blocks.SNOW) && memory.kind(x, y - 1, z) == Cells.UNKNOWN) memory.remember(x, y - 1, z, Blocks.DIRT.defaultBlockState());
+                    }
                     if (opaque) return travelled;
                 }
             }

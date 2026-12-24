@@ -21,7 +21,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 32;
-    private static final int FOOD_ENOUGH = 20;
+    private static final int FOOD_ENOUGH = 20, HUNGRY = 6;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
     private static final float HURT = 9;
     /** How long to spend on food altogether. */
@@ -135,6 +135,7 @@ final class Strategy {
         if (brain.foodPoints() > points) return null;
         Memory memory = brain.memory();
         Activity pickUp = pickUp(memory), hunt = pickUp != null ? pickUp : hunt(memory);
+        if (hunt == null && brain.shouldLookAround()) return new Activities.Watch(brain, 5); // it may be right behind it
         return hunt != null ? hunt : surface();
     }
 
@@ -151,6 +152,10 @@ final class Strategy {
         if (brain.bot.level().dimension() == Level.NETHER) return null;
         Memory memory = brain.memory();
         ServerLevel level = brain.bot.level();
+        if (brain.bot.getFoodData().getFoodLevel() <= HUNGRY) {
+            Activity food = towardsFood(0);
+            if (food != null) return food;
+        }
         PortalSite site = brain.portal();
         if (site != null && level.getBlockState(site.inside().getFirst()).is(Blocks.NETHER_PORTAL)) return new Casting.StepIn(brain, site);
         if (site == null || Casting.water(level, site) == null) {

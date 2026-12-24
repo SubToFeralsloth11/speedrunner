@@ -9,6 +9,9 @@ import net.minecraft.world.phys.Vec3;
 
 /** The steps of casting a portal, once there is a place for it. Each looks at what is already there, so it can go on after a break. */
 final class Casting {
+    /** So often it may fail before it looks for another place. */
+    private static final int TRIES = 4;
+
     private Casting() {}
 
     /** Works from the one spot everything can be reached from. */
@@ -91,6 +94,7 @@ final class Casting {
         private final PortalSite.Cast cast;
         private boolean poured;
         private int dry;
+        private String why = "too far away";
 
         Pour(Brain brain, PortalSite site, PortalSite.Cast cast) {
             super(brain, site);
@@ -108,14 +112,28 @@ final class Casting {
             if (poured) return ticks() > limit() - 20 ? State.FAILED : State.BUSY;
             if (!level.getFluidState(cast.water()).is(FluidTags.WATER) || !level.getFluidState(cast.water()).isSource()) {
                 BlockPos other = water(level, site);
+                why = other != null ? "cannot scoop up " + other.toShortString() : "cannot pour water at " + cast.water().toShortString();
                 if (other != null) return of(brain.hands.scoop(other));
                 return of(brain.hands.pour(site.wallBehind(cast.water()), site.ahead.getOpposite(), Want.WATER_BUCKET.matches));
             }
             // Lava next to no water would run into the room.
-            if (!touchesWater(level, cast.block())) return ++dry > 100 ? State.FAILED : State.BUSY;
+            if (!touchesWater(level, cast.block())) {
+                if (++dry <= 100) return State.BUSY;
+                why = "no water reaches it";
+                return State.FAILED;
+            }
+            why = "cannot pour lava";
             Hands.Result result = brain.hands.pour(site.wallBehind(cast.block()), site.ahead.getOpposite(), Want.LAVA_BUCKET.matches);
             poured = brain.count(Want.LAVA_BUCKET) == 0;
             return of(result);
+        }
+
+        @Override
+        void failed() {
+            brain.note("  " + why + ", standing at " + brain.bot.position());
+            if (++site.failures < TRIES) return;
+            brain.skip(site.stand);
+            brain.portal(null);
         }
 
         private static boolean touchesWater(ServerLevel level, BlockPos pos) {

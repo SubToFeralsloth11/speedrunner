@@ -220,7 +220,7 @@ final class Activities {
 
     /** Runs in one direction to see new places, over the ground or at a certain depth. */
     static final class Explore extends Activity {
-        private static final int DISTANCE = 48, SEA_LEVEL = 62;
+        private static final int DISTANCE = 48, SEA_LEVEL = 62, MOUNTAIN = 24;
         private static final double REACH = 8;
 
         private final Integer height;
@@ -272,7 +272,7 @@ final class Activities {
             brain.heading = Math.toDegrees(Math.atan2(-best.x, best.z));
             brain.headingBlocked = false;
             BlockPos far = BlockPos.containing(bot.position().add(best.scale(DISTANCE)));
-            return height == null ? new Goals.Towards(far.getX(), far.getZ(), REACH) : new Goals.Level(far.getX(), far.getZ(), height, REACH);
+            return height == null ? new Goals.Towards(far.getX(), far.getZ(), brain.surfaceHeight() + MOUNTAIN, REACH) : new Goals.Level(far.getX(), far.getZ(), height, REACH);
         }
 
         @Override

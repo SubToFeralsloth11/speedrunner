@@ -34,6 +34,7 @@ final class Hands {
 
     static final double REACH = 4.5, HIT_REACH = 3;
     /** A player's client waits this long between two blocks. */
+    private static final int ROOM = 4, SPARE_ENOUGH = 128;
     private static final int DIG_PAUSE = 5;
     /** After this many ticks without the crosshair on the block, it cannot be reached from here. */
     private static final int PATIENCE = 30;
@@ -419,6 +420,19 @@ final class Hands {
 
     int spareBlocks() {
         return count(Hands::isSpare);
+    }
+
+    /** Makes room when its pockets are nearly full. Otherwise nothing it crafts fits anymore. */
+    void dropJunk() {
+        Inventory inventory = bot.getInventory();
+        int free = 0, spare = spareBlocks(), junk = -1;
+        for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (stack.isEmpty()) free++;
+            else if (!Want.isWorthPickingUp(stack) || isSpare(stack) && spare - stack.getCount() >= SPARE_ENOUGH) junk = slot;
+        }
+        if (free >= ROOM || junk < 0) return;
+        bot.drop(inventory.removeItemNoUpdate(junk), false, true);
     }
 
     static boolean isSpare(ItemStack stack) {

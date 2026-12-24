@@ -20,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -40,7 +41,7 @@ final class Brain {
     private static final int SEEN_RECENTLY = 8;
     /** After an order it does not use up what it got right away. */
     private static final int REST_TICKS = 100;
-    private static final int LOOK_AROUND_TICKS = 45;
+    private static final int LOOK_AROUND_TICKS = 45, LOOK_AROUND_EVERY = 40;
     private static final Set<EntityType<?>> LEFT_ALONE = Set.of(EntityTypes.ENDERMAN, EntityTypes.ZOMBIFIED_PIGLIN);
 
     /** Creatures it can outrun. */
@@ -49,7 +50,7 @@ final class Brain {
     private static final double WORTH_A_CLUTCH = 6.5;
     private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
-    private static final int LITTLE_AIR = 160;
+    private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
     final BotPlayer bot;
     final Hands hands;
@@ -89,6 +90,8 @@ final class Brain {
     private int nextPitch;
     private Vec3 glance;
     private int glanceUntil, nextGlance;
+    private boolean flooded;
+    private Vec3 lookedAround;
     private int lookAroundUntil;
     private double lookAroundYaw;
     private ResourceKey<Level> dimension;
@@ -200,6 +203,7 @@ final class Brain {
         if (bot.tickCount % 20 == 0) {
             hands.equipShield();
             hands.equipArmor();
+            hands.dropJunk();
         }
         walker.begin();
         if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !putOutFire() && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
@@ -220,6 +224,13 @@ final class Brain {
     void lookAround() {
         lookAroundUntil = bot.tickCount + LOOK_AROUND_TICKS;
         lookAroundYaw = bot.getYRot();
+    }
+
+    /** Whether it has walked far enough since the last time that there may be something new behind it. */
+    boolean shouldLookAround() {
+        if (lookedAround != null && lookedAround.closerThan(bot.position(), LOOK_AROUND_EVERY)) return false;
+        lookedAround = bot.position();
+        return true;
     }
 
     private void drop() {
@@ -278,7 +289,14 @@ final class Brain {
     /** Sand or gravel fell on its head. */
     private boolean digOutOfWall(Memory memory) {
         if (!bot.isInWall()) return false;
-        hands.dig(BlockPos.containing(bot.getEyePosition()), memory);
+        // It can also be stuck with just one side of its head.
+        BlockPos worst = null;
+        for (BlockPos pos : BlockPos.betweenClosedStream(AABB.ofSize(bot.getEyePosition(), bot.getBbWidth() * 0.8, 1e-6, bot.getBbWidth() * 0.8)).map(BlockPos::immutable).toList()) {
+            if (!bot.level().getBlockState(pos).isSuffocating(bot.level(), pos)) continue;
+            if (worst == null || pos.distToCenterSqr(bot.getEyePosition()) < worst.distToCenterSqr(bot.getEyePosition())) worst = pos;
+        }
+        if (worst == null) return false;
+        hands.dig(worst, memory);
         return true;
     }
 
@@ -306,7 +324,7 @@ final class Brain {
         LivingEntity attacker = bot.getLastHurtByMob();
         if (attacker == null || !attacker.isAlive() || bot.tickCount - bot.getLastHurtByMobTimestamp() > TURN_TICKS) return false;
         Memory.Sighting seen = memory().creatures().get(attacker.getUUID());
-        if (seen != null && visible(seen) != null || attacker.distanceTo(bot) > 20) return false;
+        if (seen != null && visible(seen) != null || attacker.distanceTo(bot) > 24) return false;
         hands.lookAt(attacker.getEyePosition(), 5);
         return true;
     }
@@ -329,9 +347,30 @@ final class Brain {
     private boolean breathe() {
         if (!bot.isEyeInFluid(FluidTags.WATER)) {
             lastAir = bot.position();
+            flooded = false;
             return false;
         }
-        if (bot.getAirSupply() > LITTLE_AIR || lastAir == null) return false;
+        if (lastAir == null) return false;
+        BlockPos ceiling = null;
+        for (int up = 1; up <= 5 && ceiling == null; up++) {
+            BlockPos pos = bot.blockPosition().above(up);
+            if (Route.blocks(memory().kind(pos.getX(), pos.getY(), pos.getZ()))) ceiling = pos;
+        }
+        // There may be water now where the air was, like in a tunnel under a lake. Then the only way is up, and it takes long.
+        BlockPos air = BlockPos.containing(lastAir.add(0, bot.getEyeHeight(), 0));
+        if (memory().kind(air.getX(), air.getY(), air.getZ()) == Cells.WATER) flooded = true;
+        if (bot.getAirSupply() > (flooded && ceiling != null ? PLENTY_OF_AIR : LITTLE_AIR)) return false;
+        if (flooded || lastAir.distanceTo(bot.position()) < 0.8) {
+            flooded = true;
+            boolean dig = ceiling != null && Vec3.atBottomCenterOf(ceiling).distanceTo(bot.getEyePosition()) < 3.5;
+            // Standing on something it digs five times as fast as floating.
+            boolean footing = Route.blocks(memory().kind(bot.getBlockX(), Mth.floor(bot.getY() - 0.2), bot.getBlockZ()));
+            if (dig && !footing) hands.place(bot.blockPosition().below(), Hands::isSpare, memory());
+            else if (dig) hands.dig(ceiling, memory());
+            walker.legs.push(Vec3.ZERO, false, !dig);
+            walker.legs.sink(dig);
+            return true;
+        }
         Vec3 way = lastAir.subtract(bot.position()), across = way.multiply(1, 0, 1);
         hands.lookAt(lastAir.add(0, 1.6, 0), 8);
         walker.legs.push(across.length() < 0.2 ? Vec3.ZERO : across.normalize(), false, way.y > -0.5);
@@ -403,7 +442,10 @@ final class Brain {
             if (!(visible(sighting) instanceof LivingEntity creature) || !creature.isAlive()) continue;
             if (!(creature instanceof Enemy) || LEFT_ALONE.contains(sighting.type()) && bot.getLastHurtByMob() != creature) continue;
             double distance = creature.distanceTo(bot);
-            if (distance > (isShooter(sighting.type()) ? 14 : sighting.type() == EntityTypes.CREEPER ? 8 : 6) || Math.abs(creature.getY() - bot.getY()) > (creature instanceof Blaze ? 8 : 4)) continue;
+            // One that already hit it from afar will do it again.
+            boolean sniper = isShooter(sighting.type()) && bot.getLastHurtByMob() == creature;
+            if (distance > (sniper ? 24 : isShooter(sighting.type()) ? 14 : sighting.type() == EntityTypes.CREEPER ? 8 : 6)
+                    || Math.abs(creature.getY() - bot.getY()) > (sniper ? 12 : creature instanceof Blaze ? 8 : 4)) continue;
             if (creature == foe) distance -= 1.5; // no switching back and forth
             if (distance < worstDistance) {
                 worst = creature;

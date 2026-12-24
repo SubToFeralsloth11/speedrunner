@@ -18,7 +18,7 @@ final class Drill {
     private int fight = -1, round = ROUNDS, tick;
     private int wins, time, hits, crits;
     private float lost, health;
-    private boolean met, over, falling, burning;
+    private boolean met, over, falling, burning, drowning;
 
     private Drill(String[] fights) {
         this.fights = fights;
@@ -46,8 +46,8 @@ final class Drill {
             health = bot.getHealth();
             boolean empty = server.overworld().getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe") && e.isAlive()).isEmpty();
             if (!empty) met = true;
-            boolean won = falling ? landed() : empty && met;
-            if (!won && health > 0 && tick++ < (falling ? 160 : ROUND_TICKS)) return;
+            boolean won = drowning ? !bot.isUnderWater() && tick > 60 && bot.getY() > 207 : falling ? landed() : empty && met;
+            if (!won && health > 0 && tick++ < (falling && !drowning ? 160 : ROUND_TICKS)) return;
             if (won && health > 0) wins++;
             time += tick;
             round++;
@@ -76,7 +76,17 @@ final class Drill {
                 "item replace entity Speedrunner weapon.offhand with " + (fights[Math.max(fight, 0)].contains("shield") ? "shield" : "air"), "tp Speedrunner 0.5 201 0.5 0 0");
         bot.setHealth(20);
         bot.clearFire();
+        bot.setAirSupply(bot.getMaxAirSupply());
+        if (drowning) run(server, "fill -11 201 -11 11 212 11 air", "fill -12 206 -12 12 212 12 air", "fill -12 200 -12 12 200 12 stone", "clear Speedrunner cobblestone");
         burning = fights[fight].equals("burn");
+        drowning = fights[fight].equals("drown");
+        if (drowning) {
+            startFall(server, 0);
+            // A flooded hole, three blocks of rock over it, and a lake on top of that.
+            run(server, "fill -4 201 -4 4 211 4 stone", "fill 0 201 0 0 204 0 water", "fill -3 208 -3 3 210 3 water", "fill -4 211 -4 4 211 4 air",
+                    "item replace entity Speedrunner hotbar.1 with stone_pickaxe", "item replace entity Speedrunner hotbar.2 with cobblestone 32");
+            return;
+        }
         if (burning) {
             startFall(server, 0);
             bot.setRemainingFireTicks(300);

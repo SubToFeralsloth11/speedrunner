@@ -66,10 +66,10 @@ final class Goals {
         }
     }
 
-    /** Far off in one direction, at any height. */
-    record Towards(int goalX, int goalZ, double distance) implements Route.Goal {
+    /** Far off in one direction, at any height up to the top. Without that it would build towers into the sky. */
+    record Towards(int goalX, int goalZ, int top, double distance) implements Route.Goal {
         public double ticksFrom(int x, int y, int z) {
-            return across(x - goalX, z - goalZ);
+            return across(x - goalX, z - goalZ) + Math.max(0, y - top) * 4 * CLIMB;
         }
 
         public boolean reached(int x, int y, int z) {

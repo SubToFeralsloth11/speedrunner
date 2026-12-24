@@ -24,6 +24,8 @@ final class PortalSite {
 
     record Cast(BlockPos block, BlockPos water) {}
 
+    /** How often something went wrong here. */
+    int failures;
     final BlockPos stand;
     final Direction ahead;
     private final Direction right;
