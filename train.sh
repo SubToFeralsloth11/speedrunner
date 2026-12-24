@@ -1,5 +1,6 @@
 #!/bin/sh
 # Plays one run without a window: train.sh <seed> <ticks> [action, or - for the whole run] [setup, a file in training/setups]
+# Looks for good seeds instead: train.sh scout <seconds>
 # Practises fights instead: train.sh drill zombie,2xzombie,skeleton
 cd "$(dirname "$0")" || exit 1
 rm -rf run/world
@@ -16,6 +17,9 @@ pause-when-empty-seconds=0
 max-tick-time=-1
 server-port=0
 P
+if [ "$1" = scout ]; then
+  exec ./gradlew --no-daemon runServer "-Pscout=$2" --args=nogui
+fi
 if [ "$1" = drill ]; then
   exec ./gradlew --no-daemon runServer "-Pdrill=$2" --args=nogui
 fi

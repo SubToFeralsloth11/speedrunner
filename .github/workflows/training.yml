@@ -1,5 +1,5 @@
 name: Training
-run-name: ${{ inputs.drill && format('Drill {0}', inputs.drill) || format('{0} {1} {2} ticks', inputs.setup, inputs.action, inputs.ticks) }}
+run-name: ${{ inputs.scout && 'Scout' || inputs.drill && format('Drill {0}', inputs.drill) || format('{0} {1} {2} ticks', inputs.setup, inputs.action, inputs.ticks) }}
 
 on:
   workflow_dispatch:
@@ -18,6 +18,9 @@ on:
         default: ''
       drill:
         description: Practise these fights instead
+        default: ''
+      scout:
+        description: Look for good seeds for this many seconds instead
         default: ''
 
 permissions:
@@ -44,6 +47,7 @@ jobs:
         env:
           SEEDS: ${{ inputs.seeds }}
           DRILL: ${{ inputs.drill }}
+          SCOUT: ${{ inputs.scout }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'P'
           import json, os, random
@@ -52,6 +56,8 @@ jobs:
               seeds = [str(random.getrandbits(63)) for _ in range(int(seeds[0]))]
           if os.environ["DRILL"]:
               seeds = ["drill"]
+          if os.environ["SCOUT"]:
+              seeds = ["scout"] * 20
           groups = [" ".join(f"{n}:{seed}" for n, seed in list(enumerate(seeds))[i::20]) for i in range(min(20, len(seeds)))]
           print("groups=" + json.dumps(groups))
           P
@@ -82,11 +88,14 @@ jobs:
           ACTION: ${{ inputs.action }}
           START: ${{ inputs.setup }}
           DRILL: ${{ inputs.drill }}
+          SCOUT: ${{ inputs.scout }}
         run: |
           mkdir -p logs
           for run in $GROUP; do
             seed=${run#*:}
-            if [ "$seed" = drill ]; then
+            if [ "$seed" = scout ]; then
+              ./train.sh scout "$SCOUT" > all.txt 2>&1 || true
+            elif [ "$seed" = drill ]; then
               timeout -s KILL 1500 ./train.sh drill "$DRILL" > all.txt 2>&1 || true
             else
               timeout -s KILL 1500 ./train.sh "$seed" "$TICKS" "$ACTION" "$START" > all.txt 2>&1 || true

@@ -21,8 +21,13 @@ logs = sorted(pathlib.Path(sys.argv[1]).rglob("*.log"))
 times = collections.defaultdict(list)
 deaths, rows = collections.Counter(), []
 rods, pearls = [], []
+seeds = []
 for log in logs:
     text = log.read_text(errors="replace")
+    found = re.findall(r"\[run\] scout (\d+ seed .*)", text)
+    if found:
+        seeds += found
+        continue
     drills = re.findall(r"\[run\] (\S+ +won .*)", text)
     if drills:
         print("```\n" + "\n".join(drills) + "\n```")
@@ -42,6 +47,8 @@ for log in logs:
     busy = re.search(r"while busy with (.*)", text)
     rows.append((log.stem, end.group(1) if end else "?", furthest, rods[-1], pearls[-1], cause + (f" ({busy.group(1)[:40]})" if busy else "")))
 
+if seeds:
+    print("\n".join(sorted(seeds, key=lambda line: int(line.split()[0]))[:25]))
 if rows:
     print(f"**{len(rows)} runs**, {sum(r > 0 for r in rods)} got blaze rods (average {sum(rods) / len(rows):.1f}), "
           f"{sum(p > 0 for p in pearls)} got ender pearls (average {sum(pearls) / len(rows):.1f})\n")

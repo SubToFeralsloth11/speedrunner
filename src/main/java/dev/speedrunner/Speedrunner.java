@@ -21,6 +21,7 @@ public final class Speedrunner implements ModInitializer {
     public void onInitialize() {
         Trainer.register();
         Drill.register();
+        Scout.register();
         // No permission check, so it also works in worlds without cheats.
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> dispatcher.register(
                 Commands.literal("speedrunner")
