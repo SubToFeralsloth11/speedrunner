@@ -1,5 +1,6 @@
 package dev.speedrunner;
 
+import it.unimi.dsi.fastutil.chars.Char2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.Vec3;
@@ -17,8 +18,27 @@ import java.util.function.LongPredicate;
 final class Route {
     enum Move { WALK, GAP, SWIM }
 
-    /** One place to stand. A guess is a place that has not been seen yet. */
-    record Step(int x, int y, int z, double floor, Move move, boolean guess) {
+    /** Where a route should lead. */
+    interface Goal {
+        /** About how many ticks it still takes from here. */
+        double ticksFrom(int x, int y, int z);
+
+        boolean reached(int x, int y, int z);
+    }
+
+    /** What the bot can do about blocks in the way. */
+    interface Tools {
+        /** Negative when it cannot be dug. */
+        double digTicks(char cell);
+
+        int spareBlocks();
+
+        /** Above this height it may dig straight down without knowing what is below. */
+        int gambleAbove();
+    }
+
+    /** One place to stand. A guess is a place that has not been seen yet. For some a floor has to be placed first. */
+    record Step(int x, int y, int z, double floor, Move move, boolean guess, boolean place) {
         Vec3 pos() {
             return new Vec3(x + 0.5, floor, z + 0.5);
         }
@@ -30,9 +50,11 @@ final class Route {
 
     private record Open(int node, double score) {}
 
-    private static final int MAX_NODES = 6000;
+    private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000;
     /** Costs are in ticks. */
-    private static final double RUN = 3.6, HEURISTIC = 3.4, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12;
+    private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
+            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DIG_WET = 120, GUESS_DIGGING = 9;
+    private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
     static final int SAFE_DROP = 3;
     private static final int WATER_DROP = 16;
@@ -42,7 +64,11 @@ final class Route {
 
     private final Memory memory;
     private final LongPredicate avoid;
-    private final BlockPos goal;
+    private final Goal goal;
+    private final Tools tools;
+    private final int maxNodes;
+    private final double guessCost;
+    private final Char2DoubleOpenHashMap digTicks = new Char2DoubleOpenHashMap();
 
     private final Long2IntOpenHashMap index = new Long2IntOpenHashMap();
     private final PriorityQueue<Open> open = new PriorityQueue<>((a, b) -> Double.compare(a.score, b.score));
@@ -52,35 +78,43 @@ final class Route {
     private boolean[] done = new boolean[1024];
     private int count;
 
-    private Route(Memory memory, BlockPos goal, LongPredicate avoid) {
+    private Route(Memory memory, Goal goal, Tools tools, LongPredicate avoid) {
         this.memory = memory;
         this.goal = goal;
+        this.tools = tools;
         this.avoid = avoid;
+        maxNodes = tools == null ? MAX_NODES : MAX_NODES_DIGGING;
+        guessCost = tools == null ? GUESS : GUESS_DIGGING;
         index.defaultReturnValue(-1);
+        digTicks.defaultReturnValue(Double.NaN);
     }
 
     /**
-     * The steps from the start to within {@code reach} blocks of the goal, or to the closest place it could find.
-     * Empty when there is nowhere to go.
+     * The steps from the start to the goal, or to the closest place it could find. Empty when there is nowhere to go.
+     * Without tools it stays on open ground.
      */
-    static List<Step> plan(Memory memory, Step start, BlockPos goal, double reach, LongPredicate avoid) {
-        return new Route(memory, goal, avoid).search(start, reach);
+    static List<Step> plan(Memory memory, Step start, Goal goal, Tools tools, LongPredicate avoid) {
+        return new Route(memory, goal, tools, avoid).search(start);
     }
 
-    private List<Step> search(Step start, double reach) {
+    private List<Step> search(Step start) {
         add(start, 0, -1);
         int closest = 0;
         double closestDistance = distance(start);
-        while (!open.isEmpty() && count < MAX_NODES) {
+        while (!open.isEmpty() && count < maxNodes) {
             int node = open.poll().node;
             if (done[node]) continue;
             done[node] = true;
-            double distance = distance(steps[node]);
+            Step step = steps[node];
+            double distance = distance(step);
             if (distance < closestDistance) {
                 closest = node;
                 closestDistance = distance;
             }
-            if (distance <= reach) break;
+            if (goal.reached(step.x, step.y, step.z)) {
+                closest = node;
+                break;
+            }
             expand(node);
         }
         List<Step> result = new ArrayList<>();
@@ -89,8 +123,7 @@ final class Route {
     }
 
     private double distance(Step step) {
-        double dx = Math.abs(step.x - goal.getX()), dz = Math.abs(step.z - goal.getZ());
-        return Math.max(dx, dz) + 0.414 * Math.min(dx, dz) + 0.7 * Math.abs(step.y - goal.getY());
+        return goal.ticksFrom(step.x, step.y, step.z);
     }
 
     private void add(Step step, double cost, int parent) {
@@ -112,7 +145,7 @@ final class Route {
         steps[node] = step;
         costs[node] = cost;
         parents[node] = parent;
-        open.add(new Open(node, cost + HEURISTIC * distance(step)));
+        open.add(new Open(node, cost + distance(step)));
     }
 
     private void expand(int node) {
@@ -121,13 +154,97 @@ final class Route {
             int dx = WAYS[i][0], dz = WAYS[i][1];
             boolean diagonal = i >= 4;
             if (diagonal && !(passable(from.x + dx, from.y, from.z) && passable(from.x, from.y, from.z + dz))) continue;
-            boolean landed = step(node, from, dx, dz, diagonal ? 1.414 : 1);
-            if (!landed && !diagonal && !from.guess) jumpGap(node, from, dx, dz);
+            Integer landed = step(node, from, dx, dz, diagonal ? 1.414 : 1);
+            if (diagonal || from.guess) continue;
+            if (landed == null) jumpGap(node, from, dx, dz);
+            // Above the way it came, it can still dig down next to itself.
+            if (tools != null && (landed == null || landed > from.y)) digAcross(node, from, dx, dz);
+        }
+        if (tools != null && !from.guess && from.move != Move.SWIM) digUpOrDown(node, from);
+    }
+
+    /** Goes one block over, up or down by digging, and by placing a floor where there is none. */
+    private void digAcross(int node, Step from, int dx, int dz) {
+        int x = from.x + dx, y = from.y, z = from.z + dz;
+        // Digging without solid ground, in the water, takes 25 times as long.
+        double slow = from.move == Move.SWIM && memory.kind(from.x, from.y - 1, from.z) != Cells.SOLID ? 25 : 1;
+        double level = (clear(x, y + 1, z) + clear(x, y, z)) * slow;
+        byte floor = memory.kind(x, y - 1, z);
+        if (floor == Cells.SOLID || floor == Cells.UNKNOWN) {
+            dug(node, x, y, z, level, floor == Cells.UNKNOWN, false);
+        } else if ((floor == Cells.OPEN || floor == Cells.WATER) && tools.spareBlocks() > 0) {
+            dug(node, x, y, z, level + BRIDGE, false, true);
+        }
+        if (memory.kind(x, y, z) == Cells.SOLID) {
+            dug(node, x, y + 1, z, (clear(from.x, y + 2, from.z) + clear(x, y + 2, z) + clear(x, y + 1, z)) * slow + UP, false, false);
+        }
+        if (from.move == Move.SWIM) return;
+        byte lower = memory.kind(x, y - 2, z);
+        if (lower == Cells.SOLID || lower == Cells.UNKNOWN) {
+            dug(node, x, y - 1, z, level + clear(x, y - 1, z) + DOWN, lower == Cells.UNKNOWN, false);
         }
     }
 
-    /** Tries one block over, on the same level, up one, or down. Says whether there was a floor close by. */
-    private boolean step(int node, Step from, int dx, int dz, double length) {
+    private void digUpOrDown(int node, Step from) {
+        if (memory.kind(from.x, from.y - 1, from.z) == Cells.SOLID) {
+            byte lower = memory.kind(from.x, from.y - 2, from.z);
+            // Straight down into the unknown is a gamble, for heights where a fall is all that can go wrong.
+            boolean gamble = lower == Cells.UNKNOWN && from.y > tools.gambleAbove();
+            if (lower == Cells.SOLID || gamble) dug(node, from.x, from.y - 1, from.z, clear(from.x, from.y - 1, from.z) + (gamble ? GAMBLE : 0), gamble, false);
+        }
+        if (tools.spareBlocks() > 0 && !from.place) {
+            dug(node, from.x, from.y + 1, from.z, clear(from.x, from.y + 2, from.z) + PILLAR, false, true);
+        } else if (tools.spareBlocks() > 3) {
+            dug(node, from.x, from.y + 1, from.z, clear(from.x, from.y + 2, from.z) + PILLAR + 4, false, true);
+        }
+    }
+
+    private void dug(int node, int x, int y, int z, double work, boolean guess, boolean place) {
+        if (work >= IMPOSSIBLE) return;
+        double cost = RUN + work + (guess ? guessCost : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
+        add(new Step(x, y, z, y, Move.WALK, guess, place), costs[node] + cost, node);
+    }
+
+    /** The time it takes to empty a cell. */
+    private double clear(int x, int y, int z) {
+        char cell = memory.cell(x, y, z);
+        switch (Cells.kind(cell)) {
+            case Cells.OPEN: return 0;
+            case Cells.WATER: return SWIM - RUN;
+            case Cells.UNKNOWN: return guessCost;
+            case Cells.DANGER: return IMPOSSIBLE;
+            default:
+        }
+        double ticks = digTicks.get(cell);
+        if (Double.isNaN(ticks)) {
+            ticks = tools.digTicks(cell);
+            digTicks.put(cell, ticks);
+        }
+        if (ticks < 0) return IMPOSSIBLE;
+        double wet = 0;
+        for (int i = 0; i < 5; i++) {
+            byte next = i == 4 ? memory.kind(x, y + 1, z) : memory.kind(x + WAYS[i][0], y, z + WAYS[i][1]);
+            if (next == Cells.DANGER) return IMPOSSIBLE; // it could be lava, which would come out
+            if (next == Cells.WATER) wet = DIG_WET;
+        }
+        return ticks + DIG_EXTRA + wet;
+    }
+
+    /** The first block that is in the way of getting from one step to the next, or null. */
+    static BlockPos obstacle(Memory memory, Step from, Step to) {
+        if (to.move == Move.GAP) return null;
+        int dx = Math.abs(to.x - from.x), dz = Math.abs(to.z - from.z);
+        if (dx + dz > 1) return null;
+        int top = Math.max(from.y, to.y) + 1;
+        if (to.y > from.y && blocks(memory.kind(from.x, from.y + 2, from.z))) return new BlockPos(from.x, from.y + 2, from.z);
+        for (int y = dx + dz == 0 ? to.y + (to.y > from.y ? 1 : 0) : top; y >= to.y; y--) {
+            if (blocks(memory.kind(to.x, y, to.z)) && !(y == to.y && to.floor > y)) return new BlockPos(to.x, y, to.z);
+        }
+        return null;
+    }
+
+    /** Tries one block over, on the same level, up one, or down. Returns the height of the floor it found close by, or null. */
+    private Integer step(int node, Step from, int dx, int dz, double length) {
         int x = from.x + dx, z = from.z + dz;
         for (int y : new int[] {from.y, from.y + 1, from.y - 1}) {
             double floor = floor(memory, x, y, z);
@@ -138,20 +255,20 @@ final class Route {
             if (rise > STEP_HEIGHT && (length > 1 || blocked(from.x, from.y + 2, from.z))) continue;
             if (y < from.y && !passable(x, from.y, z)) continue;
             reach(node, from, x, y, z, floor, length, rise > STEP_HEIGHT ? UP : rise < -STEP_HEIGHT ? DOWN : 0);
-            return true;
+            return y;
         }
-        if (!passable(x, from.y, z)) return false;
+        if (!passable(x, from.y, z)) return null;
         if (length == 1) drop(node, from, x, z);
         guess(node, from, x, z, length);
-        return false;
+        return null;
     }
 
     private void reach(int node, Step from, int x, int y, int z, double floor, double length, double extra) {
         boolean water = memory.kind(x, y, z) == Cells.WATER;
         double cost = (water ? SWIM : RUN) * length + extra;
-        if (memory.kind(x, y + 1, z) == Cells.UNKNOWN) cost += GUESS;
+        if (memory.kind(x, y + 1, z) == Cells.UNKNOWN) cost += guessCost;
         if (nearDanger(x, y, z)) cost += NEAR_DANGER;
-        add(new Step(x, y, z, floor, water ? Move.SWIM : Move.WALK, false), costs[node] + cost, node);
+        add(new Step(x, y, z, floor, water ? Move.SWIM : Move.WALK, false, false), costs[node] + cost, node);
     }
 
     private void drop(int node, Step from, int x, int z) {
@@ -175,7 +292,7 @@ final class Route {
             if (feet != Cells.UNKNOWN && !(feet == Cells.OPEN && below == Cells.UNKNOWN)) continue;
             if (below != Cells.UNKNOWN && below != Cells.SOLID) continue;
             if (blocked(x, y + 1, z)) continue;
-            add(new Step(x, y, z, y, Move.WALK, true), costs[node] + (RUN + GUESS) * length + (up == 0 ? 0 : UP), node);
+            add(new Step(x, y, z, y, Move.WALK, true, false), costs[node] + (RUN + guessCost) * length + (up == 0 ? 0 : UP), node);
         }
     }
 
@@ -190,7 +307,7 @@ final class Route {
                 double floor = floor(memory, x, y, z);
                 if (Double.isNaN(floor) || memory.kind(x, y, z) == Cells.WATER) continue;
                 double cost = RUN * far + GAP + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
-                add(new Step(x, y, z, floor, Move.GAP, false), costs[node] + cost, node);
+                add(new Step(x, y, z, floor, Move.GAP, false, false), costs[node] + cost, node);
                 return;
             }
         }

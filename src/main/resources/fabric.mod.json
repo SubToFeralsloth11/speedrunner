@@ -3,7 +3,7 @@
   "id": "speedrunner",
   "version": "${version}",
   "name": "Speedrunner",
-  "description": "/speedrunner spawns a bot player that looks like you, and explores using only what it has seen.",
+  "description": "/speedrunner spawns a bot player that looks like you, and plays using only what it has seen.",
   "authors": ["SubToFeralsloth11"],
   "license": "MIT",
   "environment": "*",

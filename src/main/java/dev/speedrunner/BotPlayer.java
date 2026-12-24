@@ -9,8 +9,11 @@ import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.EndPortalBlock;
 import net.minecraft.world.level.portal.TeleportTransition;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -59,14 +62,32 @@ public final class BotPlayer extends ServerPlayer {
 
         // Same signed skin and same visible skin layers as the player.
         GameProfile profile = new GameProfile(idFor(owner.getUUID()), NAME, owner.getGameProfile().properties());
-        bot = new BotPlayer(server, owner.level(), profile, owner.clientInformation());
+        join(server, owner.level(), profile, owner.clientInformation(), spot, yaw);
+    }
+
+    /** A bot without an owner, for training. */
+    static BotPlayer create(MinecraftServer server, ServerLevel level, Vec3 spot) {
+        return join(server, level, new GameProfile(idFor(new UUID(0, 0)), NAME), ClientInformation.createDefault(), spot, 0);
+    }
+
+    private static BotPlayer join(MinecraftServer server, ServerLevel level, GameProfile profile, ClientInformation options, Vec3 spot, float yaw) {
+        BotPlayer bot = new BotPlayer(server, level, profile, options);
         bot.snapTo(spot.x, spot.y, spot.z, yaw, 0);
         bot.setYHeadRot(yaw);
         hideNameTag(server.getScoreboard());
-        server.getPlayerList().placeNewPlayer(new BotConnection(bot), bot,
-                new CommonListenerCookie(profile, 0, owner.clientInformation(), false));
+        server.getPlayerList().placeNewPlayer(new BotConnection(bot), bot, new CommonListenerCookie(profile, 0, options, false));
         bot.setGameMode(GameType.SURVIVAL);
         bot.connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket()); // it cannot be hurt until it has "loaded"
+        return bot;
+    }
+
+    /** Through the End portal, without the portal. */
+    void teleportToEnd() {
+        teleport(((EndPortalBlock) Blocks.END_PORTAL).getPortalDestination(level(), this, blockPosition()));
+    }
+
+    Brain brain() {
+        return brain;
     }
 
     /** A fixed id that also gives the same default skin, for players who never set one. */
@@ -101,7 +122,7 @@ public final class BotPlayer extends ServerPlayer {
         return brain.memory();
     }
 
-    /** Sends it to a place. Null lets it explore again. */
+    /** Sends it to a place. Null lets it go on with the run. */
     public void goTo(BlockPos goal) {
         brain.goTo(goal);
     }
@@ -109,6 +130,12 @@ public final class BotPlayer extends ServerPlayer {
     /** The place it was sent to, or null once it is there. */
     public BlockPos goal() {
         return brain.goal();
+    }
+
+    @Override
+    public void die(DamageSource source) {
+        brain.died(getCombatTracker().getDeathMessage().getString());
+        super.die(source);
     }
 
     void knock(Vec3 movement) {

@@ -9,9 +9,14 @@ final class Ground {
 
     private Ground() {}
 
+    /** The cell the feet are in. Blocks like dirt paths and soul sand are a little lower than a full block, but count as one. */
+    static int feetCell(double y) {
+        return Mth.floor(y + 0.2);
+    }
+
     /** The height of the floor at this spot that is at most one block above or below, or {@link Route#NO_FLOOR}. */
     static double floorNear(Memory memory, double x, double height, double z) {
-        int bx = Mth.floor(x), y = Mth.floor(height + 0.01), bz = Mth.floor(z);
+        int bx = Mth.floor(x), y = feetCell(height), bz = Mth.floor(z);
         for (int up : new int[] {0, 1, -1}) {
             double floor = Route.floor(memory, bx, y + up, bz);
             if (!Double.isNaN(floor) && Math.abs(floor - height) <= 1.25) return floor;
@@ -34,10 +39,10 @@ final class Ground {
                 double x = from.x + dx * i / samples + sideX * side, z = from.z + dz * i / samples + sideZ * side;
                 double floor = floorNear(memory, x, height, z);
                 if (Double.isNaN(floor)) return false;
-                int bx = Mth.floor(x), by = Mth.floor(floor + 0.01), bz = Mth.floor(z);
+                int bx = Mth.floor(x), by = feetCell(floor), bz = Mth.floor(z);
                 if (memory.kind(bx, by, bz) == Cells.WATER) return false;
                 if (floor - height > Route.STEP_HEIGHT && (jumping || Route.blocks(memory.kind(bx, by + 1, bz)))) return false;
-                if (jumping && (Math.abs(floor - from.y) > 1.01 || Route.blocks(memory.kind(bx, Mth.floor(from.y + 0.01) + 2, bz)))) return false;
+                if (jumping && (Math.abs(floor - from.y) > 1.01 || Route.blocks(memory.kind(bx, feetCell(from.y) + 2, bz)))) return false;
                 height = floor;
             }
         }
@@ -46,7 +51,7 @@ final class Ground {
 
     /** Whether stepping off here is harmless, as far as is known. */
     static boolean safeBelow(Memory memory, Vec3 spot) {
-        int x = Mth.floor(spot.x), y = Mth.floor(spot.y + 0.01), z = Mth.floor(spot.z);
+        int x = Mth.floor(spot.x), y = feetCell(spot.y), z = Mth.floor(spot.z);
         for (int down = 0; down <= Route.SAFE_DROP + 1; down++) {
             switch (memory.kind(x, y - down, z)) {
                 case Cells.OPEN: continue;

@@ -64,7 +64,7 @@ final class Eyes {
 
     /** It also knows what it is standing in and on. */
     private void feel(ServerLevel level, Memory memory) {
-        int y = Mth.floor(bot.getY() + 0.001);
+        int y = Ground.feetCell(bot.getY());
         for (int x = Mth.floor(bot.getX() - 0.3); x <= Mth.floor(bot.getX() + 0.3); x++) {
             for (int z = Mth.floor(bot.getZ() - 0.3); z <= Mth.floor(bot.getZ() + 0.3); z++) {
                 for (int up = bot.onGround() ? -1 : 0; up <= 1; up++) memory.remember(x, y + up, z, level.getBlockState(cursor.set(x, y + up, z)));

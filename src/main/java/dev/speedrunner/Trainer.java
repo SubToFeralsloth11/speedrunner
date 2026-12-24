@@ -1,0 +1,110 @@
+package dev.speedrunner;
+
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Runs the bot on a server without players, as fast as the machine can, and prints what it did. Turned on with
+ * -Dspeedrunner.train=[ticks], the number of ticks a run may take. -Dspeedrunner.action=[name] asks for an action at the start.
+ */
+final class Trainer {
+    private static final int CHUNK_RADIUS = 5;
+    private static final int STUCK_REPORT = 80;
+
+    private final int maxTicks;
+    private BotPlayer bot;
+    private int ticks;
+    private Vec3 stood;
+    private int stoodSince;
+    private long chunk = Long.MIN_VALUE;
+
+    private Trainer(int maxTicks) {
+        this.maxTicks = maxTicks;
+    }
+
+    static void register() {
+        Integer ticks = Integer.getInteger("speedrunner.train");
+        if (ticks == null) return;
+        Trainer trainer = new Trainer(ticks);
+        ServerLifecycleEvents.SERVER_STARTED.register(trainer::start);
+        ServerTickEvents.START_SERVER_TICK.register(trainer::before);
+        ServerTickEvents.END_SERVER_TICK.register(trainer::after);
+    }
+
+    private void start(MinecraftServer server) {
+        ServerLevel level = server.overworld();
+        BlockPos spawn = level.getRespawnData().pos();
+        level.getChunk(spawn);
+        BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawn);
+        bot = BotPlayer.create(server, level, Vec3.atBottomCenterOf(top));
+        bot.brain().keepDiary(this::print);
+        String action = System.getProperty("speedrunner.action");
+        if (action != null) {
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "execute as " + bot.getScoreboardName() + " run speedrunner action " + action);
+        }
+        server.tickRateManager().requestGameToSprint(maxTicks + 100);
+        print("spawned at " + top.toShortString());
+    }
+
+    /** Running this fast, the world around the bot has to be waited for. */
+    private void before(MinecraftServer server) {
+        if (bot == null || bot.isRemoved()) return;
+        int x = bot.getBlockX() >> 4, z = bot.getBlockZ() >> 4;
+        long here = BlockPos.asLong(x, bot.level().dimension().hashCode() & 1023, z);
+        if (here == chunk) return;
+        chunk = here;
+        for (int dx = -CHUNK_RADIUS; dx <= CHUNK_RADIUS; dx++) {
+            for (int dz = -CHUNK_RADIUS; dz <= CHUNK_RADIUS; dz++) bot.level().getChunk(x + dx, z + dz);
+        }
+    }
+
+    private void after(MinecraftServer server) {
+        if (bot == null) return;
+        ticks++;
+        if (stood == null || stood.distanceTo(bot.position()) > 1.5) {
+            stood = bot.position();
+            stoodSince = ticks;
+        } else if ((ticks - stoodSince) % STUCK_REPORT == STUCK_REPORT - 1) {
+            print("  still at " + stood + " with " + bot.brain().doing() + ": " + bot.brain().walker.describe());
+        }
+        if (ticks % 200 == 0) {
+            print(String.format("  at %d %d %d, health %.0f, food %d, %s", bot.getBlockX(), bot.getBlockY(), bot.getBlockZ(), bot.getHealth(),
+                    bot.getFoodData().getFoodLevel(), bot.brain().doing()));
+        }
+        if (bot.isAlive() && ticks < maxTicks) return;
+        print(bot.isAlive() ? "out of time" : "died: " + bot.brain().death());
+        print("inventory " + inventory());
+        print(String.format("hits %d, crits %d", bot.brain().fighter.hits(), bot.brain().fighter.crits()));
+        for (Map.Entry<String, Integer> entry : bot.brain().milestones().entrySet()) print("milestone " + entry.getKey() + " " + clock(entry.getValue()));
+        bot = null;
+        server.halt(false);
+    }
+
+    private String inventory() {
+        Map<String, Integer> items = new TreeMap<>();
+        Inventory inventory = bot.getInventory();
+        for (int slot = 0; slot < inventory.getContainerSize(); slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (!stack.isEmpty()) items.merge(stack.getHoverName().getString(), stack.getCount(), Integer::sum);
+        }
+        return items.toString();
+    }
+
+    private void print(String line) {
+        System.out.println("[run " + clock(ticks) + "] " + line);
+    }
+
+    private static String clock(int ticks) {
+        return String.format("%d:%02d", ticks / 1200, ticks / 20 % 60);
+    }
+}

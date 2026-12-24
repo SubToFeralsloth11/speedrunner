@@ -3,42 +3,78 @@ package dev.speedrunner;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
-import java.util.List;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
 
-/** Decides where to go and what to look at. For now it explores, or goes where it is told. */
+/** Runs everything once a tick: look, react to danger, carry on with what it was doing, and move the mouse and the keys. */
 final class Brain {
-    private static final int PLAN_INTERVAL = 15;
-    private static final int EXPLORE_DISTANCE = 48;
-    private static final double GOAL_REACH = 0, EXPLORE_REACH = 6;
-    /** How long to stare at a place on the route that cannot be made out before giving up on it. */
-    private static final int STARE_TICKS = 25;
-    private static final int AVOID_TICKS = 1200;
-    /** How long it keeps exploring in one direction. */
-    private static final int HEADING_TICKS = 600;
     /** The player looks 27 degrees down while running, 10 to 48 at the extremes. */
     private static final double RUN_PITCH = 27, RUN_PITCH_SPREAD = 11;
+    private static final int SKIP_TICKS = 2400;
+    private static final int SEEN_RECENTLY = 8;
+    /** After an order it does not use up what it got right away. */
+    private static final int REST_TICKS = 100;
+    private static final int LOOK_AROUND_TICKS = 45;
+    private static final Set<EntityType<?>> LEFT_ALONE = Set.of(EntityTypes.ENDERMAN, EntityTypes.ZOMBIFIED_PIGLIN, EntityTypes.PIGLIN);
 
-    private final BotPlayer bot;
+    /** Creatures it can outrun. */
+    private static final Set<EntityType<?>> SLOW = Set.of(EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.CREEPER, EntityTypes.WITCH);
+    private static final int LITTLE_AIR = 160;
+
+    final BotPlayer bot;
+    final Hands hands;
+    final Walker walker;
+    final Fighter fighter;
+    final RandomSource random = RandomSource.create();
+    /** The direction it last chose to explore in. */
+    double heading;
+    boolean headingBlocked;
+
     private final Eyes eyes;
-    private final Legs legs;
     private final Mouse mouse = new Mouse();
-    private final RandomSource random = RandomSource.create();
+    private final Strategy strategy;
     private final Map<ResourceKey<Level>, Memory> memories = new HashMap<>();
-    private final Long2LongOpenHashMap avoid = new Long2LongOpenHashMap();
+    private final Long2LongOpenHashMap skipped = new Long2LongOpenHashMap();
+    private final Set<UUID> ignored = new HashSet<>();
+    private final Map<String, Integer> milestones = new LinkedHashMap<>();
+    /** -Dspeedrunner.diary=true prints it. */
+    private Consumer<String> diary = Boolean.getBoolean("speedrunner.diary") ? line -> System.out.println("[diary] " + line) : line -> {};
 
+    private Activity activity;
+    private Order order;
+    private int restUntil;
+    private Activity ordered;
+    private int clutches;
+    private LivingEntity foe;
+    private String death;
     private BlockPos goal;
-    private BlockPos exploreTarget;
-    private int exploreUntil;
-    private Route.Step unknown;
-    private int stared;
-    private int nextPlan;
+    private int failures;
+    private boolean hadPickaxe;
+    private int surfaceHeight = 64;
+    private boolean ownWater;
     private double pitch = RUN_PITCH;
     private int nextPitch;
     private Vec3 glance;
@@ -46,23 +82,80 @@ final class Brain {
     private int lookAroundUntil;
     private double lookAroundYaw;
     private ResourceKey<Level> dimension;
-    private Vec3 lastPos;
+    private Vec3 lastPos, lastAir;
 
     Brain(BotPlayer bot) {
         this.bot = bot;
         eyes = new Eyes(bot);
-        legs = new Legs(bot);
+        hands = new Hands(bot);
+        walker = new Walker(bot, hands);
+        fighter = new Fighter(this);
+        strategy = new Strategy(this);
     }
 
     Memory memory() {
         return memories.computeIfAbsent(bot.level().dimension(), key -> new Memory());
     }
 
-    /** Null goes back to exploring. */
+    /** Where to write down what it does. */
+    void keepDiary(Consumer<String> diary) {
+        this.diary = diary;
+    }
+
+    void note(String line) {
+        diary.accept(line);
+    }
+
+    void milestone(String name) {
+        milestones.put(name, bot.tickCount);
+        note("* " + name);
+    }
+
+    void died(String how) {
+        death = how;
+        note("* died: " + how + ", while busy with " + doing());
+        if (order != null) order.died();
+    }
+
+    String death() {
+        return death;
+    }
+
+    boolean reached(String name) {
+        return milestones.containsKey(name);
+    }
+
+    Map<String, Integer> milestones() {
+        return milestones;
+    }
+
+    String doing() {
+        return activity == null ? "nothing" : activity.toString();
+    }
+
+    /** Null goes back to the run. */
     void goTo(BlockPos goal) {
         this.goal = goal;
-        nextPlan = 0;
-        avoid.clear();
+        walker.forgetObstacles();
+        walker.stop();
+        drop();
+    }
+
+    /** Drops what it was doing for this. Null goes back to the run. */
+    void order(Order order) {
+        this.order = order;
+        restUntil = 0;
+        failures = 0;
+        goTo(null);
+    }
+
+    Strategy strategy() {
+        return strategy;
+    }
+
+    /** How many times it landed in its own water. */
+    int clutches() {
+        return clutches;
     }
 
     BlockPos goal() {
@@ -79,132 +172,256 @@ final class Brain {
         memory.visit(bot.getBlockX(), bot.getBlockZ());
         if (bot.tickCount % 100 == 0) memory.forgetFarPlaces(bot.blockPosition());
 
-        if (bot.tickCount < lookAroundUntil) legs.stop();
-        else decide(memory);
+        hands.begin();
+        if (bot.tickCount % 20 == 0) {
+            hands.equipShield();
+            hands.equipArmor();
+        }
+        walker.begin();
+        if (!digOutOfWall(memory) && !breathe() && !catchFall() && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
-        legs.tick(memory);
+        walker.legs.tick(memory, hands.wantsToSneak());
     }
 
     /** Somewhere new: stop and look around first. */
     private void arrive() {
-        legs.stop();
-        exploreTarget = null;
-        unknown = null;
-        nextPlan = 0;
+        walker.stop();
+        drop();
+        ownWater = false;
+        if (bot.level().dimension() == Level.OVERWORLD && surfaceHeight == 64) surfaceHeight = bot.getBlockY();
         lookAround();
     }
 
-    private void lookAround() {
-        lookAroundUntil = bot.tickCount + 45;
+    /** Turns all the way round before it does anything else. */
+    void lookAround() {
+        lookAroundUntil = bot.tickCount + LOOK_AROUND_TICKS;
         lookAroundYaw = bot.getYRot();
     }
 
-    private void decide(Memory memory) {
-        if (goal != null && goal.distToCenterSqr(bot.position().add(0, 0.5, 0)) < 1.5) goTo(null);
-        if (legs.stuck()) {
-            Route.Step step = legs.nextStep();
-            if (step != null) avoid.put(step.key(), bot.tickCount + AVOID_TICKS);
-            legs.stop();
-            nextPlan = 0;
-        }
-        boolean settled = bot.onGround() || bot.isInWater();
-        if (settled && !legs.crossingGap() && (bot.tickCount >= nextPlan || legs.arrived())) plan(memory);
-        stare(memory);
+    private void drop() {
+        if (activity != null) activity.end();
+        activity = null;
     }
 
-    private void plan(Memory memory) {
-        nextPlan = bot.tickCount + PLAN_INTERVAL;
-        BlockPos target = goal;
-        double reach = GOAL_REACH;
-        if (target == null) {
-            boolean near = exploreTarget != null && Math.hypot(exploreTarget.getX() - bot.getX(), exploreTarget.getZ() - bot.getZ()) < EXPLORE_REACH + 4;
-            if (exploreTarget == null || near || bot.tickCount > exploreUntil) chooseExploreTarget(memory);
-            target = exploreTarget.atY(bot.getBlockY());
-            reach = EXPLORE_REACH;
+    /** Null while it waits for the player to ask for something else. */
+    private Activity nextStep() {
+        if (order != null) {
+            ordered = order.next(bot.tickCount);
+            if (ordered != null) return ordered;
+            order = null;
+            restUntil = bot.tickCount + REST_TICKS;
         }
-        List<Route.Step> route = Route.plan(memory, start(memory), target, reach, this::isAvoided);
-        int known = 0;
-        while (known < route.size() && !route.get(known).guess()) known++;
-        unknown = known < route.size() ? route.get(known) : null;
-        legs.follow(route.subList(0, known));
-        if (route.isEmpty()) {
-            // Nowhere to go from here. Look again, and try another way.
-            exploreTarget = null;
-            nextPlan = bot.tickCount + 40;
-            lookAround();
-        }
+        return bot.tickCount < restUntil ? null : strategy.next();
     }
 
-    private boolean isAvoided(long key) {
-        return avoid.get(key) > bot.tickCount;
-    }
-
-    /** Where it stands now. Near an edge the block below its middle may be empty, so it takes the closest one with a floor. */
-    private Route.Step start(Memory memory) {
-        int y = Mth.floor(bot.getY() + 0.01);
-        while (bot.isInWater() && memory.kind(bot.getBlockX(), y + 1, bot.getBlockZ()) == Cells.WATER) y++;
-        Route.Step best = null;
-        double bestDistance = Double.MAX_VALUE;
-        for (int x = Mth.floor(bot.getX() - 0.3); x <= Mth.floor(bot.getX() + 0.3); x++) {
-            for (int z = Mth.floor(bot.getZ() - 0.3); z <= Mth.floor(bot.getZ() + 0.3); z++) {
-                double floor = Route.floor(memory, x, y, z);
-                double distance = Math.hypot(x + 0.5 - bot.getX(), z + 0.5 - bot.getZ());
-                if (Double.isNaN(floor) || distance >= bestDistance) continue;
-                bestDistance = distance;
-                best = new Route.Step(x, y, z, floor, bot.isInWater() ? Route.Move.SWIM : Route.Move.WALK, false);
-            }
+    private void act() {
+        if (activity == null) {
+            activity = goal != null ? new Activities.Go(this, new Goals.At(goal), true, Integer.MAX_VALUE) : needsFood() ? new Activities.Eat(this)
+                    : failures > 0 && failures % 4 == 0 ? strategy.elsewhere() : nextStep();
+            if (activity == null) return;
+            note(activity.toString());
         }
-        return best != null ? best : new Route.Step(bot.getBlockX(), y, bot.getBlockZ(), bot.getY(), Route.Move.WALK, false);
-    }
-
-    /** Heads for ground it has not been on, preferring to keep going roughly the same way. */
-    private void chooseExploreTarget(Memory memory) {
-        BlockPos bestTarget = null;
-        double bestScore = Double.MAX_VALUE;
-        for (int i = 0; i < 16; i++) {
-            double yaw = i * 22.5 + random.nextDouble() * 20;
-            Vec3 way = Vec3.directionFromRotation(0, (float) yaw);
-            double score = Math.abs(Mth.wrapDegrees(yaw - bot.getYRot())) / 45 + random.nextDouble() * 2;
-            if (exploreTarget == null) score = random.nextDouble() * 2; // the last way was no good
-            for (int far = 16; far <= EXPLORE_DISTANCE; far += 16) {
-                score += Math.min(6, memory.visits(Mth.floor(bot.getX() + way.x * far), Mth.floor(bot.getZ() + way.z * far)) / 20.0);
-            }
-            if (score >= bestScore) continue;
-            bestScore = score;
-            bestTarget = BlockPos.containing(bot.position().add(way.scale(EXPLORE_DISTANCE)));
-        }
-        exploreTarget = bestTarget;
-        exploreUntil = bot.tickCount + HEADING_TICKS;
-    }
-
-    /** At the end of what it knows, it looks at the place it needs to know about, and gives up on it if that does not help. */
-    private void stare(Memory memory) {
-        if (unknown == null || !legs.arrived()) {
-            stared = 0;
+        boolean hasPickaxe = count(Want.WOODEN_PICKAXE) + count(Want.STONE_PICKAXE) + count(Want.IRON_PICKAXE) > 0;
+        if (hadPickaxe && !hasPickaxe && goal == null) {
+            hadPickaxe = false;
+            note("  the pickaxe broke");
+            drop();
             return;
         }
-        if (memory.kind(unknown.x(), unknown.y(), unknown.z()) != Cells.UNKNOWN && memory.kind(unknown.x(), unknown.y() - 1, unknown.z()) != Cells.UNKNOWN) {
-            nextPlan = 0;
-        } else if (++stared > STARE_TICKS) {
-            avoid.put(unknown.key(), bot.tickCount + AVOID_TICKS);
-            stared = 0;
-            nextPlan = 0;
+        hadPickaxe = hasPickaxe;
+        Activity.State state = activity.run();
+        if (state == Activity.State.BUSY) return;
+        activity.end();
+        if (order != null && ordered == activity) order.ended(state);
+        if (state == Activity.State.FAILED) {
+            note("  could not " + activity);
+            activity.failed();
+            failures++;
+            if (failures % 4 == 0) { // nothing works from here
+                walker.forgetObstacles();
+                lookAround();
+            }
+        } else {
+            failures = 0;
+            if (goal != null && activity instanceof Activities.Go) goal = null;
         }
+        activity = null;
     }
 
+    // Danger
+
+    /** Sand or gravel fell on its head. */
+    private boolean digOutOfWall(Memory memory) {
+        if (!bot.isInWall()) return false;
+        hands.dig(BlockPos.containing(bot.getEyePosition()), memory);
+        return true;
+    }
+
+    /** Goes back to the last place with air. */
+    private boolean breathe() {
+        if (!bot.isEyeInFluid(FluidTags.WATER)) {
+            lastAir = bot.position();
+            return false;
+        }
+        if (bot.getAirSupply() > LITTLE_AIR || lastAir == null) return false;
+        Vec3 way = lastAir.subtract(bot.position()), across = way.multiply(1, 0, 1);
+        hands.lookAt(lastAir.add(0, 1.6, 0), 8);
+        walker.legs.push(across.length() < 0.2 ? Vec3.ZERO : across.normalize(), false, way.y > -0.5);
+        walker.legs.sink(way.y < -0.5);
+        return true;
+    }
+
+    /** Lands in its own water after a long fall, and takes the water back. */
+    private boolean catchFall() {
+        if (ownWater) {
+            if (bot.isInWater() || bot.onGround()) {
+                hands.lookAt(bot.position().add(0, 0.1, 0), 3);
+                if (bot.getXRot() > 80 && hands.select(Want.BUCKET.matches)) hands.use();
+                if (count(Want.WATER_BUCKET) > 0 || !bot.isInWater()) ownWater = false;
+            }
+            return true;
+        }
+        if (bot.onGround() || bot.isInWater() || bot.getDeltaMovement().y > -0.5 || bot.level().dimension() == Level.NETHER) return false;
+        if (count(Want.WATER_BUCKET) == 0) return false;
+        Vec3 feet = bot.position();
+        BlockHitResult ground = bot.level().clip(new ClipContext(feet, feet.add(0, -24, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, bot));
+        double left = feet.y - ground.getLocation().y;
+        if (ground.getType() != HitResult.Type.MISS && bot.fallDistance + left < Route.SAFE_DROP + 0.6) return false;
+        hands.lookAt(feet.add(0, -10, 0), 1);
+        hands.select(Want.WATER_BUCKET.matches);
+        BlockHitResult hit = hands.crosshair();
+        if (bot.getXRot() > 75 && hit.getType() != HitResult.Type.MISS && ground.getType() != HitResult.Type.MISS
+                && bot.level().getFluidState(ground.getBlockPos().above()).isEmpty()) {
+            double fell = bot.fallDistance;
+            hands.use();
+            if (count(Want.WATER_BUCKET) == 0) {
+                ownWater = true;
+                clutches++;
+                note(String.format("clutch after falling %.0f blocks", fell));
+            }
+        }
+        return true;
+    }
+
+    private boolean defend(Memory memory) {
+        LivingEntity worst = null;
+        double worstDistance = Double.MAX_VALUE;
+        for (Memory.Sighting sighting : memory.creatures().values()) {
+            if (!(visible(sighting) instanceof LivingEntity creature) || !creature.isAlive()) continue;
+            if (!(creature instanceof Enemy) || LEFT_ALONE.contains(sighting.type()) && bot.getLastHurtByMob() != creature) continue;
+            double distance = creature.distanceTo(bot);
+            if (distance > (isShooter(sighting.type()) ? 12 : sighting.type() == EntityTypes.CREEPER ? 8 : 6) || Math.abs(creature.getY() - bot.getY()) > 4) continue;
+            if (creature == foe) distance -= 1.5; // no switching back and forth
+            if (distance < worstDistance) {
+                worst = creature;
+                worstDistance = distance;
+            }
+        }
+        foe = worst;
+        if (worst == null) return false;
+        if (activity instanceof Activities.Hunt == false) drop();
+        boolean slow = SLOW.contains(worst.getType());
+        boolean weak = slow && bot.getHealth() < 7 || !(worst instanceof Creeper) && count(Want::isWeapon) == 0 && bot.getHealth() < 12;
+        if (!weak && fighter.fight(worst)) return true;
+        Route.Goal goal = weak ? new Goals.Away(worst.position(), 24) : new Goals.Near(worst.blockPosition(), 2);
+        return walker.go(goal, false, memory) != Walker.Result.BLOCKED || fighter.fight(worst);
+    }
+
+    static boolean isShooter(EntityType<?> type) {
+        return type == EntityTypes.SKELETON || type == EntityTypes.STRAY || type == EntityTypes.PARCHED || type == EntityTypes.PILLAGER || type == EntityTypes.WITCH || type == EntityTypes.BOGGED;
+    }
+
+    // Knowing
+
+    /** The creature itself, if it was seen just now. */
+    Entity visible(Memory.Sighting sighting) {
+        return bot.level().getGameTime() - sighting.tick() > SEEN_RECENTLY ? null : bot.level().getEntity(sighting.id());
+    }
+
+    int count(Want want) {
+        return hands.count(want.matches);
+    }
+
+    private int count(java.util.function.Predicate<ItemStack> what) {
+        return hands.count(what);
+    }
+
+    static boolean isCoal(ItemStack stack) {
+        return stack.is(ItemTags.COALS);
+    }
+
+    int foodPoints() {
+        int points = 0;
+        Inventory inventory = bot.getInventory();
+        for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (Want.isFood(stack)) points += Want.nutrition(stack) * stack.getCount();
+        }
+        return points;
+    }
+
+    ItemStack bestFood() {
+        ItemStack best = null;
+        Inventory inventory = bot.getInventory();
+        for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (Want.isFood(stack) && (best == null || Want.nutrition(stack) > Want.nutrition(best))) best = stack;
+        }
+        return best;
+    }
+
+    private boolean needsFood() {
+        int food = bot.getFoodData().getFoodLevel();
+        return bestFood() != null && (food <= 13 || food < 18 && bot.getHealth() < 16);
+    }
+
+    /** How many things in a row did not work out. */
+    int failures() {
+        return failures;
+    }
+
+    int surfaceHeight() {
+        return surfaceHeight;
+    }
+
+    /** Leaves this block alone for a while. */
+    void skip(BlockPos pos) {
+        skipped.put(pos.asLong(), bot.tickCount + SKIP_TICKS);
+    }
+
+    boolean isSkipped(long pos) {
+        return skipped.get(pos) > bot.tickCount;
+    }
+
+    void ignore(UUID creature) {
+        ignored.add(creature);
+    }
+
+    boolean isIgnored(UUID creature) {
+        return ignored.contains(creature);
+    }
+
+    // Looking
+
     private void aim(Memory memory) {
+        if (hands.focus() != null) {
+            mouse.turn(bot, yawTo(hands.focus()), pitchTo(hands.focus()), hands.slack());
+            return;
+        }
         if (bot.tickCount < lookAroundUntil) {
             int left = lookAroundUntil - bot.tickCount;
             mouse.turn(bot, lookAroundYaw + (left > 32 ? 95 : left > 18 ? 190 : left > 6 ? 280 : 360), 15, 8);
             return;
         }
-        Vec3 point = legs.lookPoint();
-        if (legs.crossingGap()) {
-            mouse.turn(bot, yawTo(point), 35, 2);
+        Vec3 unknown = walker.unknownPlace();
+        if (unknown != null) {
+            mouse.turn(bot, yawTo(unknown), pitchTo(unknown), 3);
             return;
         }
-        if (point == null || unknown != null && legs.arrived()) {
-            if (unknown != null) mouse.turn(bot, yawTo(unknown.pos()), pitchTo(unknown.pos()), 3);
+        Vec3 point = walker.legs.lookPoint();
+        if (point == null) return;
+        if (walker.legs.crossingGap()) {
+            mouse.turn(bot, yawTo(point), 35, 2);
             return;
         }
         chooseGlance(memory);
@@ -241,7 +458,7 @@ final class Brain {
 
     private double yawTo(Vec3 point) {
         Vec3 way = point.subtract(bot.getEyePosition());
-        return Math.toDegrees(Math.atan2(-way.x, way.z));
+        return way.horizontalDistance() < 0.05 ? bot.getYRot() : Math.toDegrees(Math.atan2(-way.x, way.z));
     }
 
     private double pitchTo(Vec3 point) {

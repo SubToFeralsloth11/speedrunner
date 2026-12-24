@@ -1,0 +1,276 @@
+package dev.speedrunner;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+
+import java.util.Comparator;
+import java.util.Set;
+
+/**
+ * Decides what to do next, from what is in the inventory and in memory. It starts over every time something is finished, so
+ * losing an item or finding something on the way changes the plan by itself.
+ */
+final class Strategy {
+    private static final Set<EntityType<?>> PREY = Set.of(EntityTypes.COW, EntityTypes.PIG, EntityTypes.SHEEP, EntityTypes.MOOSHROOM, EntityTypes.RABBIT);
+    /** Wood for the tools, a shield and fuel, counted in planks. */
+    private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
+    private static final int COBBLE_ENOUGH = 32;
+    private static final int FOOD_ENOUGH = 14;
+    /** How long to spend on food altogether. */
+    private static final int FOOD_SEARCH_TICKS = 1800;
+    /** Where iron is most common. */
+    private static final int IRON_HEIGHT = 16;
+    private static final int BUCKETS = 2;
+    private static final Want[] ARMOR = {Want.IRON_CHESTPLATE, Want.IRON_LEGGINGS, Want.IRON_HELMET, Want.IRON_BOOTS};
+    private static final int SHORE = 7;
+
+    private final Brain brain;
+    private int foodSearch, foodSince = -1;
+
+    Strategy(Brain brain) {
+        this.brain = brain;
+    }
+
+    /** Never null: with nothing left to do it explores. */
+    Activity next() {
+        Memory memory = brain.memory();
+        Activity pickUp = pickUp(memory);
+        if (pickUp != null) return pickUp;
+
+        boolean stoneTools = brain.count(Want.STONE_PICKAXE) + brain.count(Want.IRON_PICKAXE) > 0;
+        if (!stoneTools && brain.count(Want.WOODEN_PICKAXE) == 0) {
+            if (wood() < WOOD_FIRST) return obtain(Want.LOG, brain.count(Want.LOG) + 1);
+            return obtain(Want.WOODEN_PICKAXE, 1);
+        }
+        if (!stoneTools) return obtain(Want.STONE_PICKAXE, 1);
+        Activity axe = obtain(Want.STONE_AXE, 1);
+        if (axe != null) return axe;
+        // Once it is down a mine it makes do with what it has.
+        boolean above = brain.bot.getBlockY() > brain.surfaceHeight() - 12;
+        if (above && needsIron() && wood() < WOOD_ENOUGH) return obtain(Want.LOG, brain.count(Want.LOG) + 1);
+
+        boolean starving = brain.foodPoints() == 0 && brain.bot.getFoodData().getFoodLevel() <= 6;
+        if ((above || starving) && brain.foodPoints() < FOOD_ENOUGH && foodSearch < FOOD_SEARCH_TICKS) {
+            if (foodSince < 0) foodSince = brain.bot.tickCount;
+            foodSearch += brain.bot.tickCount - foodSince;
+            foodSince = brain.bot.tickCount;
+            Activity hunt = hunt(memory);
+            return hunt != null ? hunt : surface();
+        }
+        foodSince = -1;
+        if (needsIron() && !brain.reached("spare pickaxe")) {
+            Activity spare = obtain(Want.STONE_PICKAXE, 2);
+            if (spare != null) return spare;
+            brain.milestone("spare pickaxe");
+        }
+        Activity table = takeTable(memory);
+        if (table != null) return table;
+        if (brain.count(Want.COBBLE) < COBBLE_ENOUGH && needsIron()) return obtain(Want.COBBLE, COBBLE_ENOUGH);
+
+        int ironNeeded = ironNeeded(), iron = brain.count(Want.IRON), raw = brain.count(Want.RAW_IRON);
+        if (iron < ironNeeded) {
+            if (iron + raw < ironNeeded) return obtain(Want.RAW_IRON, ironNeeded - iron);
+            return obtain(Want.IRON, ironNeeded);
+        }
+        int buckets = buckets();
+        if (buckets < BUCKETS) return obtain(Want.BUCKET, brain.count(Want.BUCKET) + BUCKETS - buckets);
+        Activity shield = obtain(Want.SHIELD, 1);
+        if (shield != null) return shield;
+        Activity fire = obtain(Want.FLINT_AND_STEEL, 1);
+        if (fire != null) return fire;
+        if (brain.count(Want.WATER_BUCKET) == 0) {
+            BlockPos water = memory.findWater(brain.bot.blockPosition());
+            return water != null ? new Activities.Fill(brain, water, Want.WATER_BUCKET) : surface();
+        }
+        if (!brain.reached("early game done")) brain.milestone("early game done");
+        return surface();
+    }
+
+    /** With an axe, taking the table along is faster than finding wood for the next one. */
+    private Activity takeTable(Memory memory) {
+        if (brain.count(Want.TABLE) > 0) return null;
+        BlockPos at = brain.bot.blockPosition(), table = memory.findLandmark(at, block -> block == Blocks.CRAFTING_TABLE, brain::isSkipped);
+        return table == null || table.distManhattan(at) > 6 ? null : new Activities.Mine(brain, table);
+    }
+
+    /** The next step towards having this many of something, picking up what lies around first. Null when it is done. */
+    Activity towards(Want want, int count) {
+        if (brain.count(want) >= count) return null;
+        Activity pickUp = pickUp(brain.memory());
+        return pickUp != null ? pickUp : obtain(want, count);
+    }
+
+    /** The next step towards wearing full iron armor. All the iron is mined and smelted in one go. */
+    Activity towardsArmor() {
+        int iron = 0;
+        Want missing = null;
+        for (Want piece : ARMOR) {
+            if (brain.count(piece) > 0) continue;
+            if (missing == null) missing = piece;
+            for (String row : piece.recipe) iron += (int) row.chars().filter(letter -> letter == 'I').count();
+        }
+        if (missing == null) return null;
+        Activity ingots = towards(Want.IRON, iron);
+        return ingots != null ? ingots : obtain(missing, 1);
+    }
+
+    boolean knowsPrey() {
+        return hunt(brain.memory()) != null;
+    }
+
+    /** The next step towards having more food than this. */
+    Activity towardsFood(int points) {
+        if (brain.foodPoints() > points) return null;
+        Memory memory = brain.memory();
+        Activity pickUp = pickUp(memory), hunt = pickUp != null ? pickUp : hunt(memory);
+        return hunt != null ? hunt : surface();
+    }
+
+    Activity towardsWater() {
+        if (brain.count(Want.WATER_BUCKET) > 0) return null;
+        Activity bucket = towards(Want.BUCKET, 1);
+        if (bucket != null) return bucket;
+        BlockPos water = brain.memory().findWater(brain.bot.blockPosition());
+        return water != null ? new Activities.Fill(brain, water, Want.WATER_BUCKET) : surface();
+    }
+
+    /** The nearest monster it remembers, or null. */
+    Memory.Sighting nearestMonster() {
+        return brain.memory().creatures().values().stream().filter(sighting -> brain.bot.level().getEntity(sighting.id()) instanceof Enemy)
+                .filter(sighting -> !brain.isIgnored(sighting.id()) && sighting.type() != EntityTypes.ENDER_DRAGON)
+                .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position()))).orElse(null);
+    }
+
+    private int buckets() {
+        return brain.count(Want.BUCKET) + brain.count(Want.WATER_BUCKET) + brain.count(Want.LAVA_BUCKET);
+    }
+
+    private int ironNeeded() {
+        return Math.max(0, BUCKETS - buckets()) * 3 + (brain.count(Want.SHIELD) == 0 ? 1 : 0) + (brain.count(Want.FLINT_AND_STEEL) == 0 ? 1 : 0);
+    }
+
+    private boolean needsIron() {
+        return ironNeeded() > 0;
+    }
+
+    private int wood() {
+        return brain.count(Want.LOG) * 4 + brain.count(Want.PLANKS) + brain.count(Want.STICK) / 2;
+    }
+
+    /** The next thing to do to have this many of something, or null when it already does. */
+    private Activity obtain(Want want, int count) {
+        int have = brain.count(want);
+        if (have >= count) return null;
+        if (want == Want.IRON) return smeltIron(count - have);
+        if (want.recipe != null) {
+            int times = (count - have + want.makes - 1) / want.makes;
+            for (Want part : Want.values()) {
+                int each = 0;
+                for (String row : want.recipe) each += (int) row.chars().filter(letter -> letter != ' ' && Want.ingredient((char) letter) == part).count();
+                if (part == Want.PLANKS || each == 0) continue;
+                Activity missing = obtain(part, each * times);
+                if (missing != null) return missing;
+            }
+            // Planks last: the other ingredients may use some up.
+            int planks = 0;
+            for (String row : want.recipe) planks += (int) row.chars().filter(letter -> letter == 'P').count();
+            if (want.needsTable() && !hasPlace(Want.TABLE)) planks = Math.max(planks, 0) + 4;
+            Activity missing = planks == 0 ? null : obtain(Want.PLANKS, planks * times);
+            if (missing != null) return missing;
+            if (want.needsTable() && !hasPlace(Want.TABLE)) return new Activities.Craft(brain, Want.TABLE, 1);
+            return new Activities.Craft(brain, want, times);
+        }
+        if (want.tool != null && !hasTool(want.tool)) return obtain(want.tool, 1);
+        return gather(want);
+    }
+
+    private Activity smeltIron(int count) {
+        if (brain.count(Want.RAW_IRON) < count) return obtain(Want.RAW_IRON, count);
+        Activity fuel = fuelFor(count);
+        if (fuel != null) return fuel;
+        int furnaces = Activities.Smelt.furnacesFor(count);
+        if (brain.count(Want.FURNACE) < furnaces && brain.count(Want.COBBLE) >= furnaces * 8) return obtain(Want.FURNACE, furnaces);
+        if (!hasPlace(Want.FURNACE)) return obtain(Want.FURNACE, 1);
+        return new Activities.Smelt(brain, Want.RAW_IRON.matches, count);
+    }
+
+    /** Coal if it is close by, and otherwise planks. */
+    private Activity fuelFor(int items) {
+        int planks = brain.count(Want.PLANKS);
+        // Every furnace may waste up to one piece, and a table takes four planks.
+        if (brain.count(Want.COAL) * 8 + Math.max(0, planks - 4) * 1.5 >= items + 2 * Activities.Smelt.furnacesFor(items)) return null;
+        BlockPos at = brain.bot.blockPosition(), ore = brain.memory().findLandmark(at, Want.COAL.source, brain::isSkipped);
+        if (ore != null && ore.distManhattan(at) < 24) return new Activities.Mine(brain, ore);
+        return obtain(Want.PLANKS, planks + 4);
+    }
+
+    /** Has the table or furnace, or remembers one close by. */
+    private boolean hasPlace(Want want) {
+        if (brain.count(want) > 0) return true;
+        BlockPos at = brain.bot.blockPosition();
+        BlockPos known = brain.memory().findLandmark(at, block -> block == (want == Want.TABLE ? Blocks.CRAFTING_TABLE
+                : Blocks.FURNACE), brain::isSkipped);
+        return known != null && known.distManhattan(at) <= 20;
+    }
+
+    private boolean hasTool(Want least) {
+        return brain.count(Want.IRON_PICKAXE) > 0 || brain.count(Want.STONE_PICKAXE) > 0 || least == Want.WOODEN_PICKAXE && brain.count(Want.WOODEN_PICKAXE) > 0;
+    }
+
+    private Activity gather(Want want) {
+        Memory memory = brain.memory();
+        BlockPos at = brain.bot.blockPosition();
+        BlockPos target = want == Want.COBBLE ? memory.findNearby(at, 20, state -> want.source.test(state.getBlock()), brain::isSkipped)
+                : memory.findLandmark(at, want.source, brain::isSkipped);
+        if (target != null && target.distManhattan(at) < 90) return new Activities.Mine(brain, target);
+        return switch (want) {
+            case COBBLE -> digDown(at.getY() - 4, 600);
+            case RAW_IRON -> at.getY() > IRON_HEIGHT + 8 ? digDown(IRON_HEIGHT, 4000) : new Activities.Explore(brain, IRON_HEIGHT, true);
+            default -> surface();
+        };
+    }
+
+    /** For when nothing works here. */
+    Activity elsewhere() {
+        return brain.bot.getBlockY() < brain.surfaceHeight() - 12 ? new Activities.Explore(brain, brain.bot.getBlockY(), true) : surface();
+    }
+
+    /** Not next to water, which would come along. */
+    private Activity digDown(int height, int limit) {
+        BlockPos at = brain.bot.blockPosition(), water = brain.memory().findWater(at);
+        boolean wet = brain.bot.isInWater() || water != null && water.closerThan(at, SHORE);
+        if (wet || brain.failures() > 1) return brain.bot.getBlockY() < brain.surfaceHeight() - 12 ? new Activities.Explore(brain, at.getY(), true) : surface();
+        return new Activities.Go(brain, new Goals.Down(height), true, limit);
+    }
+
+    private Activity surface() {
+        int height = brain.surfaceHeight();
+        if (brain.bot.getBlockY() < height - 12) return new Activities.Explore(brain, height, true);
+        // Over the ground if it can, because it would rather tunnel through a hill than walk around it.
+        return new Activities.Explore(brain, null, brain.failures() > 1);
+    }
+
+    private Activity hunt(Memory memory) {
+        return memory.creatures().values().stream().filter(sighting -> PREY.contains(sighting.type()) && !brain.isIgnored(sighting.id()))
+                .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < 64)
+                .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position())))
+                .map(sighting -> (Activity) new Activities.Hunt(brain, sighting)).orElse(null);
+    }
+
+    private Activity pickUp(Memory memory) {
+        return memory.creatures().values().stream()
+                .filter(sighting -> !sighting.item().isEmpty() && !brain.isIgnored(sighting.id()) && isUseful(sighting.item()))
+                .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < 9)
+                .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position())))
+                .map(sighting -> (Activity) new Activities.PickUp(brain, sighting)).orElse(null);
+    }
+
+    private boolean isUseful(ItemStack stack) {
+        if (Hands.isSpare(stack) && brain.hands.spareBlocks() > 40) return false;
+        return Want.isWorthPickingUp(stack);
+    }
+}

@@ -1,0 +1,117 @@
+package dev.speedrunner;
+
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Many short fights in a closed arena, to see how well the bot does against each kind of monster.
+ * -Dspeedrunner.drill=zombie,2xzombie,skeleton
+ */
+final class Drill {
+    private static final int ROUNDS = 20, ROUND_TICKS = 700;
+    private static final Vec3 START = new Vec3(0.5, 201, 0.5);
+
+    private final String[] fights;
+    private BotPlayer bot;
+    private int fight = -1, round = ROUNDS, tick;
+    private int wins, time, hits, crits;
+    private float lost, health;
+    private boolean met, over, falling;
+
+    private Drill(String[] fights) {
+        this.fights = fights;
+    }
+
+    static void register() {
+        String fights = System.getProperty("speedrunner.drill");
+        if (fights == null) return;
+        Drill drill = new Drill(fights.split(","));
+        ServerLifecycleEvents.SERVER_STARTED.register(drill::start);
+        ServerTickEvents.END_SERVER_TICK.register(drill::tick);
+    }
+
+    private void start(MinecraftServer server) {
+        run(server, "gamerule spawn_mobs false", "gamerule mob_griefing false", "gamerule advance_time false", "time set midnight", "difficulty normal", "forceload add -16 -16 16 16",
+                "fill -12 200 -12 12 200 12 stone", "fill -12 201 -12 12 205 12 stone outline", "fill -11 201 -11 11 205 11 air");
+        bot = BotPlayer.create(server, server.overworld(), START);
+        server.tickRateManager().requestGameToSprint(Integer.MAX_VALUE);
+    }
+
+    private void tick(MinecraftServer server) {
+        if (bot == null) return;
+        if (tick > 0 && !over) {
+            lost += Math.max(0, health - bot.getHealth());
+            health = bot.getHealth();
+            boolean empty = server.overworld().getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe") && e.isAlive()).isEmpty();
+            if (!empty) met = true;
+            boolean won = falling ? landed() : empty && met;
+            if (!won && health > 0 && tick++ < (falling ? 160 : ROUND_TICKS)) return;
+            if (won && health > 0) wins++;
+            time += tick;
+            round++;
+        }
+        if (round >= ROUNDS) {
+            if (fight >= 0) report();
+            if (++fight >= fights.length) {
+                bot = null;
+                server.halt(false);
+                return;
+            }
+            round = wins = time = 0;
+            lost = 0;
+            hits = bot.brain().fighter.hits();
+            crits = bot.brain().fighter.crits();
+        }
+        if (!bot.isAlive()) {
+            if (server.getPlayerList().getPlayers().contains(bot)) { // wait for the dead one to leave
+                over = true;
+                return;
+            }
+            bot = BotPlayer.create(server, server.overworld(), START);
+            hits = crits = 0; // a new bot counts from zero
+        }
+        run(server, "kill @e[type=!player]", "kill @e[type=item]", "effect clear Speedrunner", "item replace entity Speedrunner hotbar.0 with stone_axe",
+                "item replace entity Speedrunner weapon.offhand with " + (fights[Math.max(fight, 0)].contains("shield") ? "shield" : "air"), "tp Speedrunner 0.5 201 0.5 0 0");
+        bot.setHealth(20);
+        bot.getFoodData().setFoodLevel(18);
+        if (fights[fight].startsWith("fall")) {
+            startFall(server, Integer.parseInt(fights[fight].substring(4)));
+            return;
+        }
+        String name = fights[fight].replace("shield", "");
+        int count = 1;
+        if (name.contains("x")) {
+            count = Integer.parseInt(name.substring(0, name.indexOf('x')));
+            name = name.substring(name.indexOf('x') + 1);
+        }
+        for (int i = 0; i < count; i++) run(server, "summon " + name + " " + (i * 3 - 2) + ".5 201 8.5 {Tags:[\"foe\"],PersistenceRequired:1b}");
+        health = 20;
+        met = over = falling = false;
+        tick = 1;
+    }
+
+    /** Drops it from this many blocks up with a water bucket. It has to land unhurt and take the water back. */
+    private void startFall(MinecraftServer server, int height) {
+        run(server, "item replace entity Speedrunner hotbar.3 with water_bucket", "fill -11 206 -11 11 206 11 air",
+                "tp Speedrunner 0.5 " + (201 + height) + " 0.5 0 20");
+        health = 20;
+        met = over = false;
+        falling = true;
+        tick = 1;
+    }
+
+    private boolean landed() {
+        return tick > 60 && bot.brain().count(Want.WATER_BUCKET) > 0 && bot.getHealth() > 19 && bot.getY() < 203;
+    }
+
+    private void report() {
+        System.out.printf("[run] %-14s won %d of %d, health lost per fight %.1f, %.1f seconds, crits %d of %d hits%n", fights[fight], wins, ROUNDS,
+                lost / ROUNDS, time / 20.0 / ROUNDS, bot.brain().fighter.crits() - crits, bot.brain().fighter.hits() - hits);
+    }
+
+    private static void run(MinecraftServer server, String... commands) {
+        for (String command : commands) server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), command);
+    }
+}

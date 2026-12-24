@@ -23,10 +23,24 @@ fabricApi.configureTests {
     eula = true
 }
 
+loom.runs.named('clientGameTest') { vmArgs '-Dspeedrunner.diary=true' }
+
 // -PplayAs=<name>,<uuid> runs the test as a real account, to check that its skin is copied
 if (project.hasProperty('playAs')) {
     def (name, uuid) = project.playAs.split(',')
     loom.runs.named('clientGameTest') { programArgs '--username', name, '--uuid', uuid }
+}
+
+// -Ptrain=<ticks> makes runServer play one run without a window, as fast as it can
+if (project.hasProperty('train')) {
+    loom.runs.named('server') { vmArgs "-Dspeedrunner.train=${project.train}", '-Xmx2G' }
+    // -Paction=<name> asks for an action at the start of the run
+    if (project.hasProperty('action')) loom.runs.named('server') { vmArgs "-Dspeedrunner.action=${project.action}" }
+}
+
+// -Pdrill=zombie,2xzombie,skeleton makes runServer practise fights and print how they went
+if (project.hasProperty('drill')) {
+    loom.runs.named('server') { vmArgs "-Dspeedrunner.drill=${project.drill}", '-Xmx2G' }
 }
 
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }

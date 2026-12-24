@@ -1,5 +1,6 @@
 package dev.speedrunner;
 
+import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.api.ModInitializer;
@@ -18,11 +19,15 @@ public final class Speedrunner implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        Trainer.register();
+        Drill.register();
         // No permission check, so it also works in worlds without cheats.
         CommandRegistrationCallback.EVENT.register((dispatcher, registries, environment) -> dispatcher.register(
                 Commands.literal("speedrunner")
                         .executes(Speedrunner::spawn)
                         .then(Commands.literal("memory").executes(Speedrunner::memory))
+                        .then(Commands.literal("action").executes(ActionCommand::list)
+                                .then(Commands.argument("name", StringArgumentType.word()).suggests(ActionCommand::suggest).executes(ActionCommand::run)))
                         .then(Commands.literal("goto").then(Commands.argument("place", BlockPosArgument.blockPos()).executes(Speedrunner::goTo)))
                         .then(Commands.literal("remove").executes(Speedrunner::remove))));
     }
@@ -65,7 +70,7 @@ public final class Speedrunner implements ModInitializer {
         return 1;
     }
 
-    private static BotPlayer findOrFail(CommandContext<CommandSourceStack> context) {
+    static BotPlayer findOrFail(CommandContext<CommandSourceStack> context) {
         BotPlayer bot = BotPlayer.find(context.getSource().getServer());
         if (bot == null) context.getSource().sendFailure(Component.literal("There is no speedrunner. Use /speedrunner first"));
         return bot;

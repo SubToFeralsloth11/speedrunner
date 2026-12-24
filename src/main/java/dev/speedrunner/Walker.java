@@ -1,0 +1,230 @@
+package dev.speedrunner;
+
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
+
+/** Gets the bot to a goal: plans, walks, digs and builds its way there, and plans again as it sees more. */
+final class Walker implements Route.Tools {
+    enum Result { MOVING, ARRIVED, BLOCKED }
+
+    private static final int PLAN_INTERVAL = 15;
+    /** How long to stare at a place on the route that cannot be made out before giving up on it. */
+    private static final int STARE_TICKS = 25;
+    private static final int AVOID_TICKS = 600;
+    private static final int SETTLE_TICKS = 40;
+    private static final int LAVA_HEIGHT = 12;
+    private static final float SAFE_HEALTH = 13;
+    private static final int RETRY_TICKS = 10;
+
+    private final BotPlayer bot;
+    private final Hands hands;
+    final Legs legs;
+    private final Long2LongOpenHashMap avoid = new Long2LongOpenHashMap();
+
+    private Route.Goal goal;
+    private Route.Step from;
+    private Route.Step unknown;
+    private int stared, settling;
+    private int nextPlan;
+    private boolean active, mayDig;
+
+    Walker(BotPlayer bot, Hands hands) {
+        this.bot = bot;
+        this.hands = hands;
+        legs = new Legs(bot);
+    }
+
+    void begin() {
+        if (!active && goal != null) stop();
+        active = false;
+    }
+
+    void stop() {
+        goal = null;
+        unknown = null;
+        from = null;
+        nextPlan = 0;
+        legs.stop();
+    }
+
+    /** What it is trying to do right now, to find out why a run got stuck. */
+    String describe() {
+        Route.Step next = legs.nextStep();
+        return "now " + bot.position() + (bot.isInWater() ? " in water" : "") + (bot.horizontalCollision ? " bumping" : "") + ", from " + legs.previousStep() + " to " + next + " of " + legs.stepsLeft() + ", unknown " + unknown
+                + ", keys " + bot.zza + " " + bot.xxa + (bot.onGround() ? ", on ground" : "") + ", yaw " + Mth.wrapDegrees(bot.getYRot()) + " pitch " + bot.getXRot()
+                + ", " + hands.describe() + ", focus " + hands.focus() + ", crosshair " + hands.crosshair().getBlockPos() + ", stared " + stared + ", goal " + goal;
+    }
+
+    void forgetObstacles() {
+        avoid.clear();
+    }
+
+    Vec3 unknownPlace() {
+        return unknown != null && legs.arrived() ? unknown.pos() : null;
+    }
+
+    @Override
+    public double digTicks(char cell) {
+        return hands.digTicks(cell);
+    }
+
+    @Override
+    public int spareBlocks() {
+        return hands.spareBlocks();
+    }
+
+    @Override
+    public int gambleAbove() {
+        // Only when it can land in its own water.
+        boolean canClutch = hands.count(Want.WATER_BUCKET.matches) > 0;
+        return canClutch && bot.level().dimension() != Level.NETHER && bot.getHealth() > SAFE_HEALTH ? LAVA_HEIGHT : Integer.MAX_VALUE;
+    }
+
+    /** Has to be called every tick for as long as the bot should keep going. */
+    Result go(Route.Goal goal, boolean mayDig, Memory memory) {
+        active = true;
+        this.mayDig = mayDig;
+        if (!goal.equals(this.goal)) {
+            if (this.goal == null || !legs.crossingGap()) {
+                this.goal = goal;
+                nextPlan = 0;
+            }
+        }
+        boolean settled = bot.onGround() || bot.isInWater();
+        if (settled) {
+            Route.Step here = start(memory);
+            if (goal.reached(here.x(), here.y(), here.z())) {
+                legs.stop();
+                return Result.ARRIVED;
+            }
+        }
+        if (legs.stuck()) {
+            Route.Step step = legs.nextStep();
+            if (step != null) avoid.put(step.key(), bot.tickCount + AVOID_TICKS);
+            legs.stop();
+            nextPlan = 0;
+        }
+        boolean working = work(memory);
+        if (settled && !working && !legs.crossingGap() && (bot.tickCount >= nextPlan || legs.arrived() && unknown == null)) {
+            if (!plan(memory, mayDig)) return Result.BLOCKED;
+            working = work(memory);
+        }
+        if (!working) stare(memory);
+        return Result.MOVING;
+    }
+
+    private boolean plan(Memory memory, boolean mayDig) {
+        nextPlan = bot.tickCount + PLAN_INTERVAL;
+        from = start(memory);
+        List<Route.Step> route = Route.plan(memory, from, goal, mayDig ? this : null, this::isAvoided);
+        int known = 0;
+        while (known < route.size() && !route.get(known).guess()) known++;
+        unknown = known < route.size() ? route.get(known) : null;
+        legs.follow(route.subList(0, known), from);
+        if (!route.isEmpty()) return true;
+        nextPlan = bot.tickCount + RETRY_TICKS;
+        return false;
+    }
+
+    private boolean isAvoided(long key) {
+        return avoid.get(key) > bot.tickCount;
+    }
+
+    /** Digs what is in the way of the next step, and builds its floor. Says whether there was anything to do. */
+    private boolean work(Memory memory) {
+        Route.Step next = legs.nextStep(), previous = legs.previousStep();
+        if (next == null) next = unknown;
+        legs.hold(null);
+        if (next == null || previous == null) return false;
+        if (previous.pos().subtract(bot.position()).horizontalDistance() > 1.3) return false;
+        BlockPos obstacle = Route.obstacle(memory, previous, next);
+        boolean pillar = next.place() && next.x() == previous.x() && next.z() == previous.z();
+        if (obstacle != null && !mayDig) { // it turned out to be closed here
+            nextPlan = 0;
+            legs.stop();
+            unknown = null;
+            return false;
+        }
+        if (obstacle != null) {
+            legs.hold(previous.pos());
+            Vec3 off = previous.pos().subtract(bot.position());
+            if (off.horizontalDistance() > 0.6 || Math.abs(off.y) > 1.1) return ++settling < SETTLE_TICKS;
+            settling = 0;
+            check(hands.dig(obstacle, memory), next);
+            return true;
+        }
+        if (!next.place()) return false;
+        BlockPos floor = new BlockPos(next.x(), next.y() - 1, next.z());
+        if (memory.kind(floor.getX(), floor.getY(), floor.getZ()) == Cells.SOLID) return false;
+        if (pillar) {
+            legs.hold(previous.pos());
+            Vec3 off = bot.position().subtract(previous.pos());
+            hands.lookAt(Vec3.atCenterOf(floor.below()).add(0, 0.5, 0), 2);
+            if (off.horizontalDistance() < 0.3) legs.jump();
+            if (++settling > SETTLE_TICKS) { // something is above that it does not know about
+                settling = 0;
+                check(Hands.Result.FAILED, next);
+                return false;
+            }
+            if (off.horizontalDistance() < 0.45 && bot.getY() >= next.y()) {
+                Hands.Result result = hands.place(floor, Hands::isSpare, memory);
+                if (result == Hands.Result.DONE) settling = 0;
+                check(result, next);
+            }
+        } else {
+            legs.lean(next.pos());
+            check(hands.place(floor, Hands::isSpare, memory), next);
+        }
+        return true;
+    }
+
+    private void check(Hands.Result result, Route.Step step) {
+        if (result != Hands.Result.FAILED) return;
+        avoid.put(step.key(), bot.tickCount + AVOID_TICKS);
+        nextPlan = 0;
+        legs.stop();
+        unknown = null;
+    }
+
+    /** At the end of what it knows, it looks at the place it needs to know about, and gives up on it if that does not help. */
+    private void stare(Memory memory) {
+        if (unknown == null || !legs.arrived()) {
+            stared = 0;
+            return;
+        }
+        if (memory.kind(unknown.x(), unknown.y(), unknown.z()) != Cells.UNKNOWN && memory.kind(unknown.x(), unknown.y() - 1, unknown.z()) != Cells.UNKNOWN) {
+            nextPlan = 0;
+            unknown = null;
+        } else if (++stared > STARE_TICKS) {
+            avoid.put(unknown.key(), bot.tickCount + AVOID_TICKS);
+            stared = 0;
+            nextPlan = 0;
+            unknown = null;
+        }
+    }
+
+    /** Where it stands now. Near an edge the block below its middle may be empty, so it takes the closest one with a floor. */
+    Route.Step start(Memory memory) {
+        int y = Ground.feetCell(bot.getY());
+        while (bot.isInWater() && memory.kind(bot.getBlockX(), y + 1, bot.getBlockZ()) == Cells.WATER) y++;
+        // Bobbing on the water, it is sometimes a little above it.
+        if (!bot.onGround() && memory.kind(bot.getBlockX(), y, bot.getBlockZ()) == Cells.OPEN && memory.kind(bot.getBlockX(), y - 1, bot.getBlockZ()) == Cells.WATER) y--;
+        Route.Step best = null;
+        double bestDistance = Double.MAX_VALUE;
+        for (int x = Mth.floor(bot.getX() - 0.3); x <= Mth.floor(bot.getX() + 0.3); x++) {
+            for (int z = Mth.floor(bot.getZ() - 0.3); z <= Mth.floor(bot.getZ() + 0.3); z++) {
+                double floor = Route.floor(memory, x, y, z);
+                double distance = Math.hypot(x + 0.5 - bot.getX(), z + 0.5 - bot.getZ());
+                if (Double.isNaN(floor) || distance >= bestDistance) continue;
+                bestDistance = distance;
+                best = new Route.Step(x, y, z, floor, memory.kind(x, y, z) == Cells.WATER ? Route.Move.SWIM : Route.Move.WALK, false, false);
+            }
+        }
+        return best != null ? best : new Route.Step(bot.getBlockX(), y, bot.getBlockZ(), bot.getY(), bot.isInWater() ? Route.Move.SWIM : Route.Move.WALK, false, false);
+    }
+}

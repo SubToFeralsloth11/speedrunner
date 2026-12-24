@@ -1,5 +1,6 @@
 package dev.speedrunner;
 
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.phys.Vec3;
@@ -13,14 +14,17 @@ final class Legs {
     private static final double LANDING_ROOM = 4.5;
     /** Going down this many steps from full speed is about how far it slides after letting go. */
     private static final double SLIDE = 2.5;
-    private static final int STUCK_TICKS = 30;
+    private static final int STUCK_TICKS = 45;
+    private static final double SNEAK_SPEED = 0.3;
 
     private final BotPlayer bot;
     private final RandomSource random = RandomSource.create();
     private List<Route.Step> route = List.of();
     private int next;
-    private double closest;
     private int ticksWithoutProgress;
+    private Route.Step start;
+    private Vec3 hold, lean, push, heading, anchor = Vec3.ZERO;
+    private boolean brave, sink, jumpNow, pushJump, pushSprint;
     private boolean hopping;
     private int hopSwitch;
 
@@ -28,14 +32,15 @@ final class Legs {
         this.bot = bot;
     }
 
-    void follow(List<Route.Step> route) {
+    void follow(List<Route.Step> route, Route.Step start) {
         this.route = route;
+        this.start = start;
         next = 0;
-        closest = Double.MAX_VALUE;
     }
 
     void stop() {
-        follow(List.of());
+        follow(List.of(), null);
+        hold = null;
         ticksWithoutProgress = 0;
     }
 
@@ -43,8 +48,52 @@ final class Legs {
         return next >= route.size();
     }
 
+    int stepsLeft() {
+        return route.size() - next;
+    }
+
     Route.Step nextStep() {
         return arrived() ? null : route.get(next);
+    }
+
+    /** The step it is on, or came from. */
+    Route.Step previousStep() {
+        return next == 0 ? start : route.get(next - 1);
+    }
+
+    /** Stays at this point, for example to dig. Null goes on. */
+    void hold(Vec3 point) {
+        hold = point;
+        lean = null;
+        jumpNow = false;
+    }
+
+    void jump() {
+        jumpNow = true;
+    }
+
+    /** Sneaks towards this point without falling off the edge. */
+    void lean(Vec3 point) {
+        lean = point;
+    }
+
+    /** Ignores the route for one tick and goes this way, for fights. */
+    void push(Vec3 way, boolean sprint, boolean jump) {
+        brave = false;
+        push = way;
+        pushSprint = sprint;
+        pushJump = jump;
+    }
+
+    /** Goes this way for one tick, also over an edge. */
+    void stepOff(Vec3 way) {
+        push(way, false, false);
+        brave = true;
+    }
+
+    /** Lets itself go down in water instead of swimming up. */
+    void sink(boolean sink) {
+        this.sink = sink;
     }
 
     boolean stuck() {
@@ -58,22 +107,40 @@ final class Legs {
     /** Where to look while running: some way along the route. */
     Vec3 lookPoint() {
         Vec3 from = bot.position();
+        Vec3 now = heading == null ? Vec3.ZERO : heading.subtract(from).multiply(1, 0, 1).normalize();
         for (int i = next; i < route.size(); i++) {
             Vec3 point = route.get(i).pos();
-            if (i == route.size() - 1 || point.subtract(from).horizontalDistance() > 5) return point;
+            if (i == route.size() - 1 || point.subtract(from).horizontalDistance() > 5) {
+                // Where the route bends away, the next stretch comes first.
+                return heading != null && now.dot(point.subtract(from).multiply(1, 0, 1).normalize()) < 0.6 ? heading : point;
+            }
             if (route.get(i).move() == Route.Move.GAP) return point;
         }
         return null;
     }
 
-    void tick(Memory memory) {
+    void tick(Memory memory, boolean sneak) {
         bot.xxa = 0;
         bot.zza = 0;
-        boolean jump = bot.isInWater(), sprint = false;
         skipReached();
-        if (!arrived()) {
+        boolean jump = bot.isInWater() && !sink && !canStandInWater(memory), sprint = false;
+        sink = false;
+        if (push != null) {
+            pressTowards(push, true);
+            if (!brave && bot.onGround() && aboutToFall(memory)) bot.zza = bot.xxa = 0;
+            jump |= pushJump || push.lengthSqr() > 0 && bot.onGround() && stepAhead(memory, push);
+            sprint = pushSprint && bot.zza > 0 && canSprint();
+            push = null;
+        } else if (lean != null || hold != null) {
+            Vec3 way = (lean != null ? lean : hold).subtract(bot.position()).multiply(1, 0, 1);
+            if (way.length() > (lean != null ? 0.1 : 0.2)) pressTowards(way.normalize(), true);
+            jump |= jumpNow;
+            ticksWithoutProgress = 0;
+        } else if (!arrived()) {
             countProgress();
-            Vec3 target = target(memory), way = target.subtract(bot.position());
+            Vec3 target = target(memory);
+            heading = target;
+            Vec3 way = target.subtract(bot.position());
             double length = way.horizontalDistance();
             Vec3 along = length < 1e-4 ? Vec3.ZERO : new Vec3(way.x / length, 0, way.z / length);
             boolean gap = crossingGap();
@@ -88,11 +155,27 @@ final class Legs {
                     jump = stepAhead(memory, along) || hop(memory, along, length);
                 }
             }
-            sprint = bot.zza > 0 && bot.getFoodData().getFoodLevel() > 6 && !bot.isInWater()
-                    && (!bot.horizontalCollision || bot.minorHorizontalCollision);
+            sprint = bot.zza > 0 && canSprint();
+        }
+        bot.setShiftKeyDown(sneak || lean != null);
+        if (bot.isShiftKeyDown()) {
+            bot.zza *= SNEAK_SPEED;
+            bot.xxa *= SNEAK_SPEED;
         }
         bot.setJumping(jump);
         if (sprint != bot.isSprinting()) bot.setSprinting(sprint);
+    }
+
+    /** In shallow water it stands on the bottom, where digging is not slowed down, unless it has to get out. */
+    private boolean canStandInWater(Memory memory) {
+        if (bot.isEyeInFluid(FluidTags.WATER) || lean != null) return false;
+        if (memory.kind(bot.getBlockX(), bot.getBlockY() - 1, bot.getBlockZ()) != Cells.SOLID) return false;
+        return hold != null || arrived() || route.get(next).y() <= bot.getBlockY();
+    }
+
+    private boolean canSprint() {
+        return bot.getFoodData().getFoodLevel() > 6 && !bot.isInWater() && !bot.isUsingItem()
+                && (!bot.horizontalCollision || bot.minorHorizontalCollision);
     }
 
     private void skipReached() {
@@ -102,19 +185,17 @@ final class Legs {
             Route.Step step = route.get(i);
             Vec3 offset = step.pos().subtract(pos);
             boolean leapNext = i + 1 < route.size() && route.get(i + 1).move() == Route.Move.GAP;
-            double close = leapNext ? 0.3 : 0.7;
-            if (offset.horizontalDistance() > close || Math.abs(offset.y) > 1.3 || !bot.onGround() && !bot.isInWater()) continue;
+            // The last step has to be reached properly: something is going to be done from there.
+            double close = leapNext ? 0.3 : i == route.size() - 1 ? 0.35 : 0.7;
+            if (offset.horizontalDistance() > close || Math.abs(offset.y) > (bot.isInWater() ? 1.3 : 0.7) || !bot.onGround() && !bot.isInWater()) continue;
             next = i + 1;
-            closest = Double.MAX_VALUE;
-            ticksWithoutProgress = 0;
             return;
         }
     }
 
     private void countProgress() {
-        double distance = route.get(next).pos().subtract(bot.position()).horizontalDistance();
-        if (distance < closest - 0.05) {
-            closest = distance;
+        if (anchor.distanceTo(bot.position()) > 0.9) {
+            anchor = bot.position();
             ticksWithoutProgress = 0;
         } else {
             ticksWithoutProgress++;
@@ -125,7 +206,7 @@ final class Legs {
     private Vec3 target(Memory memory) {
         int last = next;
         while (last + 1 < route.size() && last - next < LOOK_AHEAD_STEPS && route.get(last).move() == Route.Move.WALK
-                && route.get(last + 1).move() == Route.Move.WALK) last++;
+                && route.get(last + 1).move() == Route.Move.WALK && !route.get(last + 1).place()) last++;
         if (last + 1 < route.size() && route.get(last + 1).move() == Route.Move.GAP && last > next && last - next < 3) return route.get(next).pos();
         for (; last > next; last--) {
             if (Ground.straight(memory, bot.position(), route.get(last).pos(), BODY, false)) break;

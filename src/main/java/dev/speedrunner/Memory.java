@@ -1,11 +1,16 @@
 package dev.speedrunner;
 
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -18,6 +23,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.LongPredicate;
+import java.util.function.Predicate;
 
 /**
  * Everything the bot knows about one dimension. Only what it saw or touched goes in, and it can be out of date:
@@ -30,7 +37,7 @@ public final class Memory {
     private static final int MAX_LANDMARKS = 20_000;
 
     /** Something that moves, where it was last seen. */
-    public record Sighting(String name, Vec3 pos, long tick) {}
+    public record Sighting(UUID id, EntityType<?> type, String name, Vec3 pos, long tick, ItemStack item) {}
 
     /** A kind of landmark: how many are remembered and where the nearest one is. */
     public record Landmark(Block block, int count, BlockPos nearest) {}
@@ -40,6 +47,8 @@ public final class Memory {
     private final Set<Block> knownKinds = new HashSet<>();
     private final Map<UUID, Sighting> creatures = new HashMap<>();
     private final Long2IntOpenHashMap visits = new Long2IntOpenHashMap();
+    /** One reachable water source per area of 8 by 8 blocks. */
+    private final Long2LongOpenHashMap water = new Long2LongOpenHashMap();
     private Vec3 curiosity;
 
     private long lastKey = Long.MIN_VALUE;
@@ -80,6 +89,9 @@ public final class Memory {
         section[index] = cell;
 
         long pos = BlockPos.asLong(x, y, z);
+        if (Cells.kind(cell) == Cells.WATER && state.getFluidState().isSource() && kind(x, y + 1, z) != Cells.WATER) {
+            water.put(SectionPos.asLong(x >> 3, 0, z >> 3), pos);
+        }
         if (!Cells.isLandmark(state)) {
             landmarks.remove(pos);
         } else if (landmarks.size() < MAX_LANDMARKS) {
@@ -89,7 +101,8 @@ public final class Memory {
     }
 
     void remember(Entity entity, long tick) {
-        Sighting before = creatures.put(entity.getUUID(), new Sighting(entity.getName().getString(), entity.position(), tick));
+        Sighting before = creatures.put(entity.getUUID(), new Sighting(entity.getUUID(), entity.getType(), entity.getName().getString(),
+                entity.position(), tick, entity instanceof ItemEntity drop ? drop.getItem().copy() : ItemStack.EMPTY));
         if (before == null) curiosity = entity.getEyePosition();
     }
 
@@ -125,6 +138,68 @@ public final class Memory {
         for (Long key : keys.subList(0, FORGET_AT_ONCE)) sections.remove(key.longValue());
         lastKey = Long.MIN_VALUE;
         lastSection = null;
+    }
+
+    /** The remembered landmark that is cheapest to get to, or null. */
+    BlockPos findLandmark(BlockPos from, Predicate<Block> what, LongPredicate skip) {
+        BlockPos best = null;
+        double bestCost = Double.MAX_VALUE;
+        for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
+            if (!what.test(entry.getValue()) || skip.test(entry.getLongKey())) continue;
+            BlockPos pos = BlockPos.of(entry.getLongKey());
+            if (isWet(pos)) continue;
+            double up = pos.getY() - from.getY();
+            double cost = Math.hypot(pos.getX() - from.getX(), pos.getZ() - from.getZ()) + Math.abs(up) * (up > 4 ? 3 : 1.5);
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = pos;
+            }
+        }
+        return best;
+    }
+
+    /** Under or next to water, where it cannot work. */
+    boolean isWet(BlockPos pos) {
+        for (Direction side : Direction.values()) {
+            if (side != Direction.DOWN && kind(pos.getX() + side.getStepX(), pos.getY() + side.getStepY(), pos.getZ() + side.getStepZ()) == Cells.WATER) return true;
+        }
+        return false;
+    }
+
+    BlockPos findWater(BlockPos from) {
+        BlockPos best = null;
+        for (long key : water.values()) {
+            BlockPos pos = BlockPos.of(key);
+            if (kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.WATER || kind(pos.getX(), pos.getY() + 1, pos.getZ()) != Cells.OPEN) continue;
+            if (best == null || pos.distSqr(from) < best.distSqr(from)) best = pos;
+        }
+        return best;
+    }
+
+    void forgetWater(BlockPos pos) {
+        water.remove(SectionPos.asLong(pos.getX() >> 3, 0, pos.getZ() >> 3));
+    }
+
+    /** The closest remembered block of a common kind, looking only close by. */
+    BlockPos findNearby(BlockPos from, int radius, Predicate<BlockState> what, LongPredicate skip) {
+        BlockPos best = null;
+        double bestCost = Double.MAX_VALUE;
+        for (int y = -Math.min(radius, 5); y <= Math.min(radius, 5); y++) {
+            for (int x = -radius; x <= radius; x++) {
+                for (int z = -radius; z <= radius; z++) {
+                    double cost = x * x + y * y * 2 + z * z;
+                    if (cost >= bestCost) continue;
+                    int bx = from.getX() + x, by = from.getY() + y, bz = from.getZ() + z;
+                    char cell = cell(bx, by, bz);
+                    if (cell == Cells.UNKNOWN_CELL || !what.test(Cells.state(cell)) || skip.test(BlockPos.asLong(bx, by, bz))) continue;
+                    BlockPos pos = new BlockPos(bx, by, bz);
+                    if (isWet(pos)) continue;
+                    best = pos;
+                    bestCost = cost;
+                }
+            }
+        }
+        return best;
     }
 
     public boolean remembers(BlockPos pos, Block block) {

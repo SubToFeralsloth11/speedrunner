@@ -48,6 +48,7 @@ public class SensesTest implements FabricClientGameTest {
             throw new AssertionError("no pig");
         });
         command("execute as @a run speedrunner");
+        command("gamemode adventure Speedrunner"); // or he digs himself out, and might open the box
         place("200.5 -60 200.5");
         game.waitTicks(60);
         game.takeScreenshot("room");
@@ -55,6 +56,10 @@ public class SensesTest implements FabricClientGameTest {
         check("sees ore behind glass", knows(glazed, Blocks.EMERALD_ORE));
         check("sees the pig", bot(b -> b.memory().remembersCreature(pig)));
         game.waitTicks(200);
+        check("the box is still closed", world.getServer().computeOnServer(s -> {
+            for (BlockPos pos : BlockPos.betweenClosed(205, -60, 199, 207, -58, 201)) if (s.overworld().getBlockState(pos).isAir()) return false;
+            return true;
+        }));
         check("does not see ore inside a stone box", !knows(boxed, Blocks.DIAMOND_ORE));
         check("does not see ore under the floor", !knows(buried, Blocks.IRON_ORE));
 
@@ -64,8 +69,14 @@ public class SensesTest implements FabricClientGameTest {
         check("still remembers the ore that was walled in", knows(open, Blocks.GOLD_ORE));
         command("tp @e[tag=p] 200 -60 150");
         command("fill 205 -59 200 205 -59 200 air");
-        place("201.5 -60 200.5");
-        game.waitTicks(80);
+        for (int i = 0; i < 8; i++) { // he has plans of his own, so he is turned towards the hole
+            command("tp Speedrunner 202.5 -60 200.5 -90 0");
+            game.waitTicks(5);
+        }
+        for (int i = 0; i < 8; i++) {
+            command("tp Speedrunner 201.5 -60 201.5 0 0");
+            game.waitTicks(5);
+        }
         check("sees the boxed ore once there is a hole", knows(boxed, Blocks.DIAMOND_ORE));
         check("forgets the pig after seeing that it is gone", !bot(b -> b.memory().remembersCreature(pig)));
         command("execute as @a run speedrunner memory");
@@ -75,6 +86,7 @@ public class SensesTest implements FabricClientGameTest {
 
     /** Steps, a leap over lava, a drop, walls with a dead end, and a pool. */
     private void course() {
+        command("gamemode survival Speedrunner");
         command("tp @a[name=!Speedrunner] 322 -45 290 0 60");
         game.waitTicks(20);
         command("fill 298 -61 298 352 -53 306 stone hollow");
