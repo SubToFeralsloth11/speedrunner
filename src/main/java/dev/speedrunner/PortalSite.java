@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongPredicate;
 
 /**
  * A place in solid rock where a Nether portal gets cast. In front of the bot a small room is dug out, and behind it a hole in
@@ -19,7 +20,7 @@ final class PortalSite {
             {1, 0, 1, 1}, {2, 0, 1, 1}, {0, 1, 1, 1}, {3, 1, 1, 1},
             {0, 2, 1, 3}, {0, 3, 1, 3}, {3, 2, 2, 3}, {3, 3, 2, 3},
             {1, 4, 0, 4}, {2, 4, 3, 4}};
-    private static final int MARGIN = 2, MOST_HOLES = 3;
+    private static final int MARGIN = 2, MOST_HOLES = 3, SEARCH = 10, SEARCH_HEIGHT = 3, HOLE_COST = 3;
 
     record Cast(BlockPos block, BlockPos water) {}
 
@@ -70,16 +71,23 @@ final class PortalSite {
         return cell.relative(ahead);
     }
 
-    /** The best way to build it from where the bot stands, or null when there is too little rock or something wet nearby. */
-    static PortalSite choose(Memory memory, BlockPos stand) {
+    /** The best place to build it around the bot, or null when there is too little rock or something wet everywhere. */
+    static PortalSite choose(Memory memory, BlockPos around, LongPredicate skipped) {
         PortalSite best = null;
-        int bestHoles = MOST_HOLES + 1;
-        for (Direction ahead : Direction.Plane.HORIZONTAL) {
-            PortalSite site = new PortalSite(stand, ahead);
-            int holes = site.holes(memory);
-            if (holes < bestHoles) {
-                best = site;
-                bestHoles = holes;
+        double bestCost = Double.POSITIVE_INFINITY;
+        for (BlockPos stand : BlockPos.withinManhattan(around, SEARCH, SEARCH_HEIGHT, SEARCH)) {
+            // They come nearest first.
+            int distance = stand.distManhattan(around);
+            if (distance >= bestCost) break;
+            if (skipped.test(stand.asLong()) || Double.isNaN(Route.floor(memory, stand.getX(), stand.getY(), stand.getZ()))) continue;
+            for (Direction ahead : Direction.Plane.HORIZONTAL) {
+                PortalSite site = new PortalSite(stand.immutable(), ahead);
+                int holes = site.holes(memory);
+                double cost = distance + holes * HOLE_COST;
+                if (holes <= MOST_HOLES && cost < bestCost) {
+                    best = site;
+                    bestCost = cost;
+                }
             }
         }
         return best;

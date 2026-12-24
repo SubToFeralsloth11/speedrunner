@@ -483,6 +483,7 @@ final class Activities {
     static final class Fill extends Activity {
         private final BlockPos pos;
         private final Want filled;
+        private Vec3 shore;
 
         Fill(Brain brain, BlockPos pos, Want filled) {
             super(brain);
@@ -499,15 +500,23 @@ final class Activities {
         State tick() {
             if (ticks() > 1 && brain.count(filled) > 0) return State.DONE;
             return switch (brain.walker.go(new Goals.Shore(pos), true, brain.memory())) {
-                case MOVING -> State.BUSY;
+                case MOVING -> {
+                    shore = null;
+                    yield State.BUSY;
+                }
                 case BLOCKED -> State.FAILED;
                 case ARRIVED -> {
                     if (!brain.hands.select(Want.BUCKET.matches)) yield State.FAILED;
+                    if (shore == null) shore = brain.bot.position();
+                    brain.walker.legs.stay(shore); // a current may push it, even into lava
                     Vec3 point = Vec3.atCenterOf(pos).add(0, 0.35, 0), eye = brain.bot.getEyePosition();
                     brain.hands.lookAt(point, 2);
                     Vec3 end = eye.add(brain.bot.getViewVector(1).scale(Hands.REACH));
                     BlockHitResult hit = brain.bot.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, brain.bot));
-                    if (hit.getType() != HitResult.Type.MISS && !brain.bot.level().getFluidState(hit.getBlockPos()).isEmpty()) brain.hands.use();
+                    if (hit.getType() != HitResult.Type.MISS) {
+                        if (!brain.bot.level().getFluidState(hit.getBlockPos()).isEmpty()) brain.hands.use();
+                        else if (hit.getBlockPos().equals(pos)) yield State.FAILED; // it has turned to stone
+                    }
                     yield State.BUSY;
                 }
             };

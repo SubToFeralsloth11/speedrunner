@@ -174,7 +174,7 @@ final class Strategy {
                 return lookForLava(at);
             }
             if (lava.distManhattan(at) > CLOSE_TO_LAVA) return new Activities.Go(brain, new Goals.Near(lava, CLOSE_TO_LAVA - 6), true, 3000);
-            site = PortalSite.choose(memory, at);
+            site = PortalSite.choose(memory, at, brain::isSkipped);
             if (site == null) return new Activities.Go(brain, new Goals.Away(brain.bot.position(), 5), true, 400);
             brain.portal(site);
             brain.reach("lava found");
@@ -187,11 +187,17 @@ final class Strategy {
         if (cast == null) return new Casting.Enter(brain, site);
         if (Casting.Dig.next(brain, site) != null) return new Casting.Dig(brain, site);
         if (brain.count(Want.LAVA_BUCKET) > 0) return new Casting.Pour(brain, site, cast);
+        if (Casting.water(level, site) != null) return new Casting.TakeWater(brain, site);
         return lava == null ? lookForLava(at) : new Activities.Fill(brain, lava, Want.LAVA_BUCKET);
     }
 
     /** Below this height every cave is full of lava. */
     private Activity lookForLava(BlockPos at) {
+        if (!brain.reached("looked around for lava")) {
+            // It may be right behind it.
+            brain.reach("looked around for lava");
+            return new Activities.Watch(brain, 60);
+        }
         return at.getY() > LAVA_HEIGHT + 4 ? digDown(LAVA_HEIGHT, 6000) : new Activities.Explore(brain, LAVA_HEIGHT, true);
     }
 

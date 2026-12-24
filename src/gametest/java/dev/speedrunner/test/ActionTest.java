@@ -151,7 +151,7 @@ public class ActionTest implements FabricClientGameTest {
             check("can be called back", bot(b -> b.level().dimension() == Level.OVERWORLD));
 
             // A cave with a pool of lava, somewhere new: he would remember the open air that used to be here.
-            server("tp @a 1030 -50 0");
+            server("tp @a[name=!Speedrunner] 1030 -44 0"); // only the camera, he must not see it before it is built
             game.waitTicks(60);
             server("fill 1020 -60 -12 1050 -46 12 stone");
             server("fill 1028 -56 -4 1038 -52 4 air");

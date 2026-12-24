@@ -29,7 +29,13 @@ final class Casting {
         final State tick() {
             Vec3 spot = Vec3.atBottomCenterOf(site.stand);
             if (brain.bot.position().distanceTo(spot) > 0.9) {
-                return brain.walker.go(new Goals.At(site.stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+                if (brain.walker.go(new Goals.At(site.stand), true, brain.memory()) != Walker.Result.BLOCKED) return State.BUSY;
+                if (!brain.bot.level().getBlockState(site.casts().getFirst().block()).is(Blocks.OBSIDIAN)) {
+                    // Nothing is cast yet, so another place is just as good.
+                    brain.skip(site.stand);
+                    brain.portal(null);
+                }
+                return State.FAILED;
             }
             brain.walker.legs.stay(spot);
             return work(brain.bot.level(), brain.memory());
@@ -131,6 +137,24 @@ final class Casting {
             if (level.getFluidState(cast.water()).is(FluidTags.WATER) && level.getFluidState(cast.water()).isSource()) return cast.water();
         }
         return null;
+    }
+
+    /** Takes the water back, or it runs out of the room, and turns the lava to stone that is still needed. */
+    static final class TakeWater extends AtSite {
+        TakeWater(Brain brain, PortalSite site) {
+            super(brain, site);
+        }
+
+        @Override
+        State work(ServerLevel level, Memory memory) {
+            BlockPos water = water(level, site);
+            return water == null ? State.DONE : of(brain.hands.scoop(water));
+        }
+
+        @Override
+        public String toString() {
+            return "take the water back";
+        }
     }
 
     /** Takes the water back, lights the portal, and steps in. */
