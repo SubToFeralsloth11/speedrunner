@@ -1,0 +1,7 @@
+give Speedrunner iron_pickaxe
+give Speedrunner stone_pickaxe 2
+give Speedrunner stone_axe
+give Speedrunner cobblestone 128
+give Speedrunner cooked_beef 20
+give Speedrunner shield
+near minecraft:the_nether minecraft:fortress 90

@@ -3,6 +3,10 @@ package dev.speedrunner;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderSet;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.player.Inventory;
@@ -19,7 +23,7 @@ import java.util.TreeMap;
 /**
  * Runs the bot on a server without players, as fast as the machine can, and prints what it did. Turned on with
  * -Dspeedrunner.train=[ticks], the number of ticks a run may take. -Dspeedrunner.action=[name] asks for an action at the start,
- * and -Dspeedrunner.setup=[commands] runs commands before it, separated by semicolons.
+ * and -Dspeedrunner.setup=[commands] runs commands before it, separated by semicolons. See placeNear for the one of its own.
  */
 final class Trainer {
     private static final int CHUNK_RADIUS = 5;
@@ -60,7 +64,8 @@ final class Trainer {
         bot.brain().keepDiary(this::print);
         before(server); // so that the commands have a world to change
         for (String command : System.getProperty("speedrunner.setup", "").split(";")) {
-            if (!command.isBlank()) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command.trim());
+            if (command.startsWith("near ")) placeNear(server, command.trim().split(" "));
+            else if (!command.isBlank()) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command.trim());
         }
         String action = System.getProperty("speedrunner.action");
         if (action != null) {
@@ -68,6 +73,18 @@ final class Trainer {
         }
         server.tickRateManager().requestGameToSprint(maxTicks + 100);
         print("spawned at " + top.toShortString());
+    }
+
+    /** near [dimension] [structure] [distance]: puts it on open ground this far from the nearest one, in a random direction. */
+    private void placeNear(MinecraftServer server, String[] words) {
+        ServerLevel level = server.getLevel(ResourceKey.create(Registries.DIMENSION, Identifier.parse(words[1])));
+        var structure = server.registryAccess().lookupOrThrow(Registries.STRUCTURE).getOrThrow(ResourceKey.create(Registries.STRUCTURE, Identifier.parse(words[2])));
+        var found = level.getChunkSource().getGenerator().findNearestMapStructure(level, HolderSet.direct(structure), BlockPos.ZERO, 100, false);
+        double angle = bot.getRandom().nextDouble() * Math.PI * 2, distance = Double.parseDouble(words[3]);
+        long x = Math.round(found.getFirst().getX() + Math.cos(angle) * distance), z = Math.round(found.getFirst().getZ() + Math.sin(angle) * distance);
+        print(words[2] + " at " + found.getFirst().toShortString() + ", starting near " + x + " " + z);
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "execute in " + words[1] + " run spreadplayers " + x + " " + z + " 0 30 "
+                + (level.dimensionType().hasCeiling() ? "under 100 " : "") + "false " + bot.getScoreboardName());
     }
 
     /** Running this fast, the world around the bot has to be waited for. */

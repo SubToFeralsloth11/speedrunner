@@ -1,0 +1,10 @@
+gamerule spawn_mobs false
+give Speedrunner water_bucket
+give Speedrunner bucket
+give Speedrunner flint_and_steel
+give Speedrunner iron_pickaxe
+give Speedrunner cobblestone 32
+fill 428 -60 -652 458 -46 -628 stone
+fill 436 -56 -644 446 -52 -636 air
+fill 441 -57 -642 444 -57 -638 lava
+tp Speedrunner 438.5 -56 -639.5

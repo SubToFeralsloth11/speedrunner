@@ -1,5 +1,5 @@
 #!/bin/sh
-# Plays one run without a window: train.sh <seed> <ticks> [action]
+# Plays one run without a window: train.sh <seed> <ticks> [action, or - for the whole run] [setup, a file in training/setups]
 # Practises fights instead: train.sh drill zombie,2xzombie,skeleton
 cd "$(dirname "$0")" || exit 1
 rm -rf run/world
@@ -19,4 +19,7 @@ P
 if [ "$1" = drill ]; then
   exec ./gradlew --no-daemon runServer "-Pdrill=$2" --args=nogui
 fi
+[ -z "$4" ] || SETUP=$(paste -sd ';' "training/setups/$4.txt") || exit 1
+export SETUP
+[ "$3" = - ] && set -- "$1" "$2"
 exec ./gradlew --no-daemon runServer "-Ptrain=$2" ${3:+"-Paction=$3"} --args=nogui

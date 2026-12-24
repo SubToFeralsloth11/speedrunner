@@ -1,0 +1,111 @@
+name: Training
+run-name: ${{ inputs.drill && format('Drill {0}', inputs.drill) || format('{0} {1} {2} ticks', inputs.setup, inputs.action, inputs.ticks) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: World seeds, separated by spaces, or a number of random ones
+        default: '40'
+      ticks:
+        description: How long a run may take (1200 is a minute)
+        default: '40000'
+      action:
+        description: What to do, or - for the whole run
+        default: '-'
+      setup:
+        description: A file in training/setups to start from
+        default: ''
+      drill:
+        description: Practise these fights instead
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      groups: ${{ steps.plan.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('build.gradle', 'gradle.properties', 'gradle/wrapper/*') }}
+          restore-keys: gradle-
+      - run: ./gradlew --no-daemon -q classes
+      - id: plan
+        env:
+          SEEDS: ${{ inputs.seeds }}
+          DRILL: ${{ inputs.drill }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'P'
+          import json, os, random
+          seeds = os.environ["SEEDS"].split()
+          if len(seeds) == 1 and len(seeds[0]) < 4:
+              seeds = [str(random.getrandbits(63)) for _ in range(int(seeds[0]))]
+          if os.environ["DRILL"]:
+              seeds = ["drill"]
+          groups = [" ".join(f"{n}:{seed}" for n, seed in list(enumerate(seeds))[i::20]) for i in range(min(20, len(seeds)))]
+          print("groups=" + json.dumps(groups))
+          P
+
+  play:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJson(needs.build.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '25' }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('build.gradle', 'gradle.properties', 'gradle/wrapper/*') }}
+          restore-keys: gradle-
+      - name: Play
+        env:
+          GROUP: ${{ matrix.group }}
+          TICKS: ${{ inputs.ticks }}
+          ACTION: ${{ inputs.action }}
+          START: ${{ inputs.setup }}
+          DRILL: ${{ inputs.drill }}
+        run: |
+          mkdir -p logs
+          for run in $GROUP; do
+            seed=${run#*:}
+            if [ "$seed" = drill ]; then
+              timeout -s KILL 1500 ./train.sh drill "$DRILL" > all.txt 2>&1 || true
+            else
+              timeout -s KILL 1500 ./train.sh "$seed" "$TICKS" "$ACTION" "$START" > all.txt 2>&1 || true
+            fi
+            grep -E '\[run|error:|Exception|at .*dev\.speedrunner|BUILD' all.txt | sed -E 's/.*STDOUT\]: //' | cut -c1-900 > "logs/${run%%:*}_$seed.log" || true
+            tail -3 "logs/${run%%:*}_$seed.log"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ strategy.job-index }}
+          path: logs
+          retention-days: 14
+
+  report:
+    needs: play
+    if: always() && needs.build.result != 'failure'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: logs, pattern: logs-*, merge-multiple: true }
+      - run: python3 training/report.py logs | tee -a "$GITHUB_STEP_SUMMARY"
