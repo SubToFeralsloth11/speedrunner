@@ -393,6 +393,7 @@ final class Activities {
     /** Waits for its health to come back. */
     static final class Rest extends Activity {
         private static final float RESTED = 17;
+        private static final int CLOSE_IN_TICKS = 160;
 
         Rest(Brain brain) {
             super(brain);
@@ -405,6 +406,8 @@ final class Activities {
 
         @Override
         State tick() {
+            // Nowhere in the Nether is safe for that long.
+            if (brain.memory().perilous() && ticks() < CLOSE_IN_TICKS && brain.closeIn(brain.memory(), brain.bot.position())) return State.BUSY;
             if (ticks() == 1) brain.lookAround();
             return brain.bot.getHealth() >= RESTED || brain.bot.getFoodData().getFoodLevel() < 18 ? State.DONE : State.BUSY;
         }

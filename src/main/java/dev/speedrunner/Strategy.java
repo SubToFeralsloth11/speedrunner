@@ -33,10 +33,10 @@ final class Strategy {
     private static final int SHORE = 7;
     /** Enough for 14 eyes of ender: 12 for the portal and 2 to find it. */
     static final int RODS = 7, PEARLS = 14;
-    private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 4, CLOSE_TO_LAVA = 16;
+    private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 4, CLOSE_TO_LAVA = 16, WATCH_OFTEN = 12;
 
     private final Brain brain;
-    private int foodSearch, foodSince = -1;
+    private int foodSearch, foodSince = -1, watched;
 
     Strategy(Brain brain) {
         this.brain = brain;
@@ -214,11 +214,18 @@ final class Strategy {
         if (pickUp != null) return pickUp;
         if (brain.bot.level().dimension() != Level.NETHER) return towardsNether();
         Activity blaze = hunt(memory, EntityTypes.BLAZE, 40);
-        if (blaze != null) return blaze;
+        if (blaze != null) {
+            watched = 0;
+            return blaze;
+        }
         BlockPos at = brain.bot.blockPosition();
         BlockPos spawner = memory.findLandmark(at, block -> block == Blocks.SPAWNER, brain::isSkipped);
         if (spawner != null) {
             brain.reach("blaze spawner found");
+            if (spawner.closerThan(at, 7) && ++watched > WATCH_OFTEN) { // none come out, or not where it can see them
+                watched = 0;
+                brain.skip(spawner);
+            }
             return spawner.closerThan(at, 7) ? new Activities.Watch(brain, 30) : new Activities.Go(brain, new Goals.Near(spawner, 5), true, 2400, spawner);
         }
         BlockPos fortress = memory.findFortress(at, brain::isSkipped);

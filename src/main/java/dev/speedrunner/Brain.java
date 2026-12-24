@@ -25,8 +25,9 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Comparator;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,7 +52,7 @@ final class Brain {
     private static final Set<EntityType<?>> SLOW = Set.of(EntityTypes.ZOMBIE, EntityTypes.HUSK, EntityTypes.ZOMBIE_VILLAGER, EntityTypes.CREEPER, EntityTypes.WITCH);
     /** A shorter fall costs a heart or two, and that is cheaper than losing the bucket. */
     private static final double WORTH_A_CLUTCH = 6.5;
-    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100;
+    private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -89,6 +90,8 @@ final class Brain {
     /** Where it poured out water to land in. */
     private BlockPos ownWater;
     private int ownWaterTicks;
+    /** Where the block goes that it means to land on. */
+    private BlockPos landing;
     private double pitch = RUN_PITCH;
     private int nextPitch;
     private Vec3 glance;
@@ -110,7 +113,7 @@ final class Brain {
     }
 
     Memory memory() {
-        return memories.computeIfAbsent(bot.level().dimension(), key -> new Memory());
+        return memories.computeIfAbsent(bot.level().dimension(), key -> new Memory(key != Level.OVERWORLD));
     }
 
     /** Where to write down what it does. */
@@ -210,7 +213,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !putOutFire() && !takeCover(memory) && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -304,23 +307,58 @@ final class Brain {
         return true;
     }
 
-    /** Swims to the nearest ground it remembers. */
+    /** Gets out the shortest way that is not blocked. */
     private boolean escapeLava(Memory memory) {
         if (!bot.isInLava()) return false;
-        Vec3 best = null;
-        BlockPos feet = bot.blockPosition();
-        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-7, -1, -7), feet.offset(7, 3, 7))) {
-            double floor = Route.floor(memory, pos.getX(), pos.getY(), pos.getZ());
-            if (Double.isNaN(floor) || memory.kind(pos.getX(), pos.getY(), pos.getZ()) == Cells.WATER) continue;
-            Vec3 spot = new Vec3(pos.getX() + 0.5, floor + Math.max(0, floor - bot.getY() - 1) * 4, pos.getZ() + 0.5);
-            if (best == null || spot.distanceToSqr(bot.position()) < best.distanceToSqr(bot.position())) best = spot;
-        }
-        Vec3 way = best == null ? Vec3.directionFromRotation(0, bot.getYRot()) : best.subtract(bot.position()).multiply(1, 0, 1);
-        if (best != null) hands.lookAt(best.add(0, 1, 0), 15);
+        BlockPos next = wayOutOfLava(memory);
+        Vec3 way = next == null ? Vec3.directionFromRotation(0, bot.getYRot()) : Vec3.atBottomCenterOf(next).subtract(bot.position()).multiply(1, 0, 1);
+        if (next != null) hands.lookAt(Vec3.atCenterOf(next).add(0, 0.6, 0), 15);
         drop();
         walker.legs.stepOff(way.lengthSqr() < 0.01 ? Vec3.ZERO : way.normalize());
         walker.legs.alsoJump();
         return true;
+    }
+
+    /** The first cell on the way to the nearest ground that is dry, through the lava if it has to. Null when there is none. */
+    private BlockPos wayOutOfLava(Memory memory) {
+        BlockPos start = bot.blockPosition();
+        Map<BlockPos, BlockPos> cameFrom = new HashMap<>();
+        ArrayDeque<BlockPos> open = new ArrayDeque<>();
+        open.add(start);
+        cameFrom.put(start, start);
+        while (!open.isEmpty() && cameFrom.size() < 1500) {
+            BlockPos at = open.poll();
+            if (!at.equals(start) && !Double.isNaN(Route.floor(memory, at.getX(), at.getY(), at.getZ()))) {
+                while (!cameFrom.get(at).equals(start)) at = cameFrom.get(at);
+                return at;
+            }
+            List<BlockPos> around = new ArrayList<>();
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                around.add(at.relative(side));
+                if (hasRoom(memory, at.above())) around.add(at.relative(side).above());
+            }
+            if (isLava(memory, at)) around.add(at.above());
+            around.add(at.below());
+            for (BlockPos pos : around) {
+                if (cameFrom.containsKey(pos) || !hasRoom(memory, pos)) continue;
+                cameFrom.put(pos, at);
+                open.add(pos);
+            }
+        }
+        return null;
+    }
+
+    /** For its body, counting lava as room. */
+    private static boolean hasRoom(Memory memory, BlockPos feet) {
+        for (BlockPos pos : List.of(feet, feet.above())) {
+            byte kind = memory.kind(pos.getX(), pos.getY(), pos.getZ());
+            if (kind != Cells.OPEN && kind != Cells.WATER && !isLava(memory, pos)) return false;
+        }
+        return true;
+    }
+
+    private static boolean isLava(Memory memory, BlockPos pos) {
+        return memory.kind(pos.getX(), pos.getY(), pos.getZ()) == Cells.DANGER && Cells.state(memory.cell(pos.getX(), pos.getY(), pos.getZ())).getBlock() == Blocks.LAVA;
     }
 
     /** Hit by something it does not see, it turns round to it, like the red flash on the side of the screen tells a player to. */
@@ -333,18 +371,33 @@ final class Brain {
         return true;
     }
 
-    /** Puts a block where lava comes at it, for example out of a wall it dug into. */
+    /** Closes the side that lava is about to come in from, for example after digging into some. */
     private boolean plugLava(Memory memory) {
         if (portal != null || activity instanceof Activities.Fill || hands.spareBlocks() == 0 || !bot.onGround()) return false;
-        BlockPos feet = BlockPos.containing(bot.position().add(0, 0.2, 0)), closest = null;
-        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-2, 0, -2), feet.offset(2, 2, 2))) {
-            if (pos.distManhattan(feet) > 3 || memory.kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.DANGER) continue;
-            if (Cells.state(memory.cell(pos.getX(), pos.getY(), pos.getZ())).getBlock() != Blocks.LAVA || isSkipped(pos.asLong())) continue;
-            if (closest == null || pos.distSqr(feet) < closest.distSqr(feet)) closest = pos.immutable();
+        BlockPos feet = bot.blockPosition(), worst = null;
+        for (BlockPos pos : around(feet)) {
+            if (isSkipped(pos.asLong())) continue;
+            boolean here = isLava(memory, pos);
+            if (!here && memory.kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.OPEN) continue;
+            boolean coming = false;
+            for (Direction side : Direction.values()) coming |= side != Direction.DOWN && isLava(memory, pos.relative(side));
+            if (here) worst = pos;
+            else if (coming && worst == null) worst = pos;
         }
-        if (closest == null) return false;
-        if (hands.place(closest, Hands::isSpare, memory) == Hands.Result.FAILED) skip(closest);
+        if (worst == null) return false;
+        if (hands.place(worst, Hands::isSpare, memory) == Hands.Result.FAILED) skip(worst);
         return true;
+    }
+
+    /** The cells that touch its body, apart from the floor. */
+    private static List<BlockPos> around(BlockPos feet) {
+        List<BlockPos> cells = new ArrayList<>();
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            cells.add(feet.relative(side));
+            cells.add(feet.relative(side).above());
+        }
+        cells.add(feet.above(2));
+        return cells;
     }
 
     /** Goes back to the last place with air. */
@@ -439,28 +492,59 @@ final class Brain {
         return true;
     }
 
-    /** Hurt badly and still being shot at, it closes itself in with blocks, to eat and heal there. */
+    /** Hurt badly and still being attacked, it closes itself in with blocks, to eat and heal there. */
     private boolean takeCover(Memory memory) {
         LivingEntity attacker = bot.getLastHurtByMob();
-        if (attacker == null || !attacker.isAlive() || !isShooter(attacker.getType()) || bot.getHealth() >= RETREAT) return false;
-        if (bot.tickCount - bot.getLastHurtByMobTimestamp() > UNDER_FIRE || !bot.onGround() || bot.isInWater() || hands.spareBlocks() == 0) return false;
+        if (attacker == null || !attacker.isAlive() || attacker instanceof Creeper || bot.getHealth() >= RETREAT) return false;
+        if (bot.tickCount - bot.getLastHurtByMobTimestamp() > UNDER_FIRE) return false;
+        if (activity instanceof Activities.Rest == false && activity instanceof Activities.Eat == false && isClosedIn()) drop();
+        return closeIn(memory, attacker.position());
+    }
+
+    private boolean isClosedIn() {
+        return around(bot.blockPosition()).stream().noneMatch(pos -> bot.level().getBlockState(pos).canBeReplaced());
+    }
+
+    /** Puts blocks all around itself, starting with the side something comes from. False when it is done, or not possible. */
+    boolean closeIn(Memory memory, Vec3 from) {
         BlockPos feet = bot.blockPosition();
+        if (!bot.onGround() || bot.isInWater() || hands.spareBlocks() == 0) return false;
         if (bot.level().getBlockState(feet.below()).getCollisionShape(bot.level(), feet.below()).isEmpty()) return false;
-        Vec3 way = attacker.position().subtract(bot.position());
-        List<BlockPos> walls = new ArrayList<>();
-        Direction.Plane.HORIZONTAL.stream().sorted(Comparator.comparingDouble(side -> -way.dot(Vec3.atLowerCornerOf(side.getUnitVec3i())))).forEach(side -> {
-            walls.add(feet.relative(side));
-            walls.add(feet.relative(side).above());
-        });
-        walls.add(feet.above(2));
+        Vec3 way = from.subtract(bot.position());
+        List<BlockPos> walls = around(feet);
+        walls.sort(Comparator.comparingDouble(wall -> -way.dot(Vec3.atLowerCornerOf(wall.subtract(feet)).multiply(1, 0, 1)) + (wall.getY() - feet.getY()) * 0.01));
         for (BlockPos wall : walls) {
             if (!bot.level().getBlockState(wall).canBeReplaced() || isSkipped(wall.asLong())) continue;
-            drop();
+            if (!bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(wall)).isEmpty()) continue; // someone stands there
             walker.legs.stay(Vec3.atBottomCenterOf(feet));
             if (hands.place(wall, Hands::isSpare, memory) == Hands.Result.FAILED) skip(wall);
             return true;
         }
         return false;
+    }
+
+    /** Knocked off a ledge over something deadly, it puts a block against the wall it falls along, to land on. */
+    private boolean catchOnWall(Memory memory) {
+        if (bot.onGround() || bot.isInWater() || bot.fallDistance < 0.7 || hands.spareBlocks() == 0) return false;
+        Vec3 drift = bot.position().add(bot.getDeltaMovement().multiply(4, 0, 4));
+        int x = Mth.floor(drift.x), z = Mth.floor(drift.z), y = Mth.floor(bot.getY());
+        if (landing == null || landing.getY() >= y || landing.getX() != x || landing.getZ() != z) {
+            for (int down = 0; down <= DEADLY_DROP; down++) if (bot.level().getBlockState(new BlockPos(x, y - down, z)).blocksMotion()) return false;
+            landing = null;
+            int soon = Mth.floor(bot.getY() + bot.getDeltaMovement().y * 3 - 1);
+            for (int down = 0; down <= 3 && landing == null; down++) {
+                BlockPos pos = new BlockPos(x, soon - down, z);
+                for (Direction side : Direction.Plane.HORIZONTAL) {
+                    BlockPos wall = pos.relative(side);
+                    if (Route.blocks(memory.kind(wall.getX(), wall.getY(), wall.getZ())) && !isLava(memory, wall)) landing = pos;
+                }
+            }
+            if (landing == null) return false;
+        }
+        drop();
+        hands.place(landing, Hands::isSpare, memory);
+        walker.legs.stepOff(Vec3.atBottomCenterOf(landing).subtract(drift).multiply(1, 0, 1));
+        return true;
     }
 
     private boolean defend(Memory memory) {

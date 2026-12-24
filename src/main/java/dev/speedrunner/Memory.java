@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
@@ -53,9 +54,19 @@ public final class Memory {
     /** One block of a fortress per section. */
     private final Long2LongOpenHashMap fortress = new Long2LongOpenHashMap();
     private Vec3 curiosity;
+    /** Whether falling off something here is usually the end. */
+    private final boolean perilous;
 
     private long lastKey = Long.MIN_VALUE;
     private char[] lastSection;
+
+    Memory(boolean perilous) {
+        this.perilous = perilous;
+    }
+
+    boolean perilous() {
+        return perilous;
+    }
 
     char cell(int x, int y, int z) {
         char[] section = section(SectionPos.asLong(x >> 4, y >> 4, z >> 4));
@@ -107,7 +118,8 @@ public final class Memory {
     void remember(Entity entity, long tick) {
         Sighting before = creatures.put(entity.getUUID(), new Sighting(entity.getUUID(), entity.getType(), entity.getName().getString(),
                 entity.position(), tick, entity instanceof ItemEntity drop ? drop.getItem().copy() : ItemStack.EMPTY));
-        if (before == null) curiosity = entity.getEyePosition();
+        // Looking an enderman in the eyes makes it angry.
+        if (before == null && entity.getType() != EntityTypes.ENDERMAN) curiosity = entity.getEyePosition();
     }
 
     Map<UUID, Sighting> creatures() {

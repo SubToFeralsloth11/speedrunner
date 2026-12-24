@@ -139,8 +139,10 @@ final class Legs {
         boolean jump = bot.isInWater() && !sink && !canStandInWater(memory), sprint = false;
         sink = false;
         if (push != null) {
+            if (!brave && memory.perilous()) push = awayFromLedges(memory, push);
             pressTowards(push, true);
-            if (!brave && bot.onGround() && aboutToFall(memory)) bot.zza = bot.xxa = 0;
+            // Sneaking, it cannot step off.
+            if (!brave && bot.onGround() && !bot.isInWater() && !Ground.safeBelow(memory, bot.position().add(bot.getDeltaMovement().scale(SLIDE)).add(push.scale(0.5)))) sneak = true;
             if (pushJump && !brave && bot.onGround() && !safeToHop(memory, push)) pushJump = false;
             jump |= pushJump || push.lengthSqr() > 0 && bot.onGround() && stepAhead(memory, push);
             sprint = pushSprint && bot.zza > 0 && canSprint();
@@ -165,6 +167,7 @@ final class Legs {
                     jump = !backing && (readyToLeap(along) || bot.horizontalCollision);
                 } else if (aboutToFall(memory)) {
                     bot.zza = bot.xxa = 0;
+                    sneak = true;
                     pressTowards(bot.getDeltaMovement().multiply(-1, 0, -1).normalize(), true);
                 } else {
                     jump = stepAhead(memory, along) || hop(memory, along, length);
@@ -179,6 +182,19 @@ final class Legs {
         }
         bot.setJumping(jump);
         if (sprint != bot.isSprinting()) bot.setSprinting(sprint);
+    }
+
+    /** In a fight it keeps some distance from drops, because it may be knocked back. */
+    private Vec3 awayFromLedges(Memory memory, Vec3 way) {
+        Vec3 away = Vec3.ZERO;
+        for (int i = 0; i < 8; i++) {
+            Vec3 side = Vec3.directionFromRotation(0, i * 45);
+            if (!Ground.safeBelow(memory, bot.position().add(side.scale(1.2)))) away = away.subtract(side);
+            else if (!Ground.safeBelow(memory, bot.position().add(side.scale(2.4)))) away = away.subtract(side.scale(0.4));
+        }
+        if (away.length() < 0.5) return way;
+        Vec3 both = way.add(away.normalize());
+        return both.length() < 0.3 ? Vec3.ZERO : both.normalize();
     }
 
     /** In shallow water it stands on the bottom, where digging is not slowed down, unless it has to get out. */

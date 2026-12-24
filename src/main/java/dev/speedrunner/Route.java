@@ -53,7 +53,8 @@ final class Route {
     private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000;
     /** Costs are in ticks. */
     private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
-            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DEEP_GAP = 70, DIG_WET = 120, GUESS_DIGGING = 9;
+            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DEEP_GAP = 70, DIG_WET = 120, GUESS_DIGGING = 9,
+            LEDGE = 9, DEADLY_GAP = 300, DEADLY_BRIDGE = 60;
     private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
     static final int SAFE_DROP = 3;
@@ -201,7 +202,8 @@ final class Route {
 
     private void dug(int node, int x, int y, int z, double work, boolean guess, boolean place) {
         if (work >= IMPOSSIBLE) return;
-        double cost = RUN + work + (guess ? guessCost : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
+        double cost = RUN + work + (guess ? guessCost : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0) + ledge(x, y, z);
+        if (place && memory.perilous() && deep(x, y, z)) cost += DEADLY_BRIDGE;
         add(new Step(x, y, z, y, Move.WALK, guess, place), costs[node] + cost, node);
     }
 
@@ -268,6 +270,7 @@ final class Route {
         double cost = (water ? SWIM : RUN) * length + extra;
         if (memory.kind(x, y + 1, z) == Cells.UNKNOWN) cost += guessCost;
         if (nearDanger(x, y, z)) cost += NEAR_DANGER;
+        cost += ledge(x, y, z);
         add(new Step(x, y, z, floor, water ? Move.SWIM : Move.WALK, false, false), costs[node] + cost, node);
     }
 
@@ -306,7 +309,7 @@ final class Route {
             for (int y = from.y; y >= from.y - 1; y--) {
                 double floor = floor(memory, x, y, z);
                 if (Double.isNaN(floor) || memory.kind(x, y, z) == Cells.WATER) continue;
-                double cost = RUN * far + GAP + (deep(from.x + dx, from.y, from.z + dz) ? DEEP_GAP : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
+                double cost = RUN * far + GAP + (deep(from.x + dx, from.y, from.z + dz) ? memory.perilous() ? DEADLY_GAP : DEEP_GAP : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
                 add(new Step(x, y, z, floor, Move.GAP, false, false), costs[node] + cost, node);
                 return;
             }
@@ -334,6 +337,16 @@ final class Route {
 
     static boolean blocks(byte kind) {
         return kind == Cells.SOLID || kind == Cells.LOW || kind == Cells.TALL || kind == Cells.DANGER;
+    }
+
+    /** What it costs to walk along a drop where falling is deadly. */
+    private double ledge(int x, int y, int z) {
+        if (!memory.perilous()) return 0;
+        for (int i = 0; i < 4; i++) {
+            int nx = x + WAYS[i][0], nz = z + WAYS[i][1];
+            if (memory.kind(nx, y, nz) == Cells.OPEN && memory.kind(nx, y - 1, nz) == Cells.OPEN && deep(nx, y, nz)) return LEDGE;
+        }
+        return 0;
     }
 
     private boolean nearDanger(int x, int y, int z) {

@@ -18,7 +18,7 @@ final class Drill {
     private int fight = -1, round = ROUNDS, tick;
     private int wins, time, hits, crits;
     private float lost, health;
-    private boolean met, over, falling, burning, drowning, hurt;
+    private boolean met, over, falling, burning, drowning, hurt, ledge;
 
     private Drill(String[] fights) {
         this.fights = fights;
@@ -46,7 +46,7 @@ final class Drill {
             health = bot.getHealth();
             boolean empty = server.overworld().getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe") && e.isAlive()).isEmpty();
             if (!empty) met = true;
-            boolean won = drowning ? !bot.isUnderWater() && tick > 60 && bot.getY() > 207 : falling ? landed() : empty && met;
+            boolean won = drowning ? !bot.isUnderWater() && tick > 60 && bot.getY() > 207 : ledge ? bot.onGround() && tick > 40 && bot.getY() > 206 : falling ? landed() : empty && met;
             if (!won && health > 0 && tick++ < (falling && !drowning ? 160 : ROUND_TICKS)) return;
             if ((won || hurt) && health > 0) wins++; // hurt, it is enough to live
             time += tick;
@@ -94,6 +94,14 @@ final class Drill {
             return;
         }
         bot.getFoodData().setFoodLevel(18);
+        ledge = fights[fight].equals("ledge");
+        if (ledge) { // off a cliff without water, with only blocks to save it
+            startFall(server, 24);
+            run(server, "clear Speedrunner water_bucket", "item replace entity Speedrunner hotbar.1 with cobblestone 32", "fill -3 206 -11 -1 224 11 stone",
+                    "tp Speedrunner -1.5 225 0.5 -90 20");
+            bot.push(0.75, 0.3, 0);
+            return;
+        }
         if (fights[fight].startsWith("fall")) {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
             return;
@@ -126,7 +134,7 @@ final class Drill {
 
     /** Drops it from this many blocks up with a water bucket. It has to land unhurt and take the water back. */
     private void startFall(MinecraftServer server, int height) {
-        run(server, "item replace entity Speedrunner hotbar.3 with water_bucket", "fill -11 206 -11 11 206 11 air",
+        run(server, "item replace entity Speedrunner hotbar.3 with water_bucket", "fill -12 206 -12 12 225 12 air",
                 "tp Speedrunner 0.5 " + (201 + height) + " 0.5 0 20");
         health = 20;
         met = over = false;
