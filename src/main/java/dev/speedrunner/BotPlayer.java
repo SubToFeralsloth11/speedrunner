@@ -1,6 +1,7 @@
 package dev.speedrunner;
 
 import com.mojang.authlib.GameProfile;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.TickTask;
@@ -21,13 +22,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.UUID;
 
-/** A survival player run by the server instead of by a client. It stands still, but gravity, damage and hunger apply. */
+/** A survival player run by the server instead of by a client. Its {@link Brain} presses the keys. */
 public final class BotPlayer extends ServerPlayer {
     private static final String NAME = "Speedrunner";
     /** How many default skins the game picks from, by player id. */
     private static final int DEFAULT_SKINS = 18;
     private static final int DEATH_ANIMATION_TICKS = 19;
 
+    private final Brain brain = new Brain(this);
     private Vec3 pendingKnock;
     private boolean leaving;
 
@@ -94,6 +96,21 @@ public final class BotPlayer extends ServerPlayer {
         scoreboard.addPlayerToTeam(NAME, team);
     }
 
+    /** What it knows about the dimension it is in. */
+    public Memory memory() {
+        return brain.memory();
+    }
+
+    /** Sends it to a place. Null lets it explore again. */
+    public void goTo(BlockPos goal) {
+        brain.goTo(goal);
+    }
+
+    /** The place it was sent to, or null once it is there. */
+    public BlockPos goal() {
+        return brain.goal();
+    }
+
     void knock(Vec3 movement) {
         pendingKnock = movement;
     }
@@ -122,8 +139,12 @@ public final class BotPlayer extends ServerPlayer {
             setDeltaMovement(pendingKnock);
             pendingKnock = null;
         }
+        if (isAlive()) brain.tick();
+        Vec3 before = position();
         super.tick();
         doTick(); // normally driven by the connection
+        Vec3 moved = position().subtract(before);
+        if (moved.lengthSqr() < 100) checkMovementStatistics(moved.x, moved.y, moved.z); // makes running cost food
         level().getChunkSource().move(this);
         if (deathTime >= DEATH_ANIMATION_TICKS) leave();
     }
