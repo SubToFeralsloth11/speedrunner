@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "id": "speedrunner",
+  "version": "${version}",
+  "name": "Speedrunner",
+  "description": "/speedrunner spawns a bot player that looks like you. It does not do anything yet.",
+  "authors": ["SubToFeralsloth11"],
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": { "main": ["dev.speedrunner.Speedrunner"] },
+  "mixins": ["speedrunner.mixins.json"],
+  "depends": { "fabricloader": ">=0.19", "fabric-api": "*", "minecraft": "26.2" }
+}

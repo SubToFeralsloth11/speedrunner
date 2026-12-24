@@ -1,0 +1,37 @@
+plugins {
+    id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT'
+}
+
+group = 'dev.speedrunner'
+version = "${mod_version}+${minecraft_version}"
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    implementation "net.fabricmc:fabric-loader:${loader_version}"
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    // -PextraMods=<folder> adds other mods to the test game
+    if (project.hasProperty('extraMods')) {
+        runtimeOnly fileTree(dir: project.extraMods, include: '*.jar', exclude: ['fabric-api-*', 'speedrunner-*'])
+    }
+}
+
+fabricApi.configureTests {
+    createSourceSet = true
+    modId = 'speedrunner-test'
+    enableGameTests = false
+    enableClientGameTests = true
+    eula = true
+}
+
+// -PplayAs=<name>,<uuid> runs the test as a real account, to check that its skin is copied
+if (project.hasProperty('playAs')) {
+    def (name, uuid) = project.playAs.split(',')
+    loom.runs.named('clientGameTest') { programArgs '--username', name, '--uuid', uuid }
+}
+
+java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+
+processResources {
+    inputs.property 'version', version
+    filesMatching('fabric.mod.json') { expand version: version }
+}
