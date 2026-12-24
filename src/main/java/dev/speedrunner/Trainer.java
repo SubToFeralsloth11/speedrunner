@@ -15,7 +15,8 @@ import java.util.TreeMap;
 
 /**
  * Runs the bot on a server without players, as fast as the machine can, and prints what it did. Turned on with
- * -Dspeedrunner.train=[ticks], the number of ticks a run may take. -Dspeedrunner.action=[name] asks for an action at the start.
+ * -Dspeedrunner.train=[ticks], the number of ticks a run may take. -Dspeedrunner.action=[name] asks for an action at the start,
+ * and -Dspeedrunner.setup=[commands] runs commands before it, separated by semicolons.
  */
 final class Trainer {
     private static final int CHUNK_RADIUS = 5;
@@ -49,6 +50,10 @@ final class Trainer {
         BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, spawn);
         bot = BotPlayer.create(server, level, Vec3.atBottomCenterOf(top));
         bot.brain().keepDiary(this::print);
+        before(server); // so that the commands have a world to change
+        for (String command : System.getProperty("speedrunner.setup", "").split(";")) {
+            if (!command.isBlank()) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command.trim());
+        }
         String action = System.getProperty("speedrunner.action");
         if (action != null) {
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "execute as " + bot.getScoreboardName() + " run speedrunner action " + action);

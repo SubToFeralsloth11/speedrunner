@@ -21,7 +21,7 @@ enum Action {
     EXPLORE(State.WORKS, "looks for new places"),
     RUN(State.WORKS, "goes back to his own run, which is the early game so far"),
 
-    NETHER_PORTAL(State.NOT_BUILT, "building and lighting a portal"),
+    NETHER_PORTAL(State.UNRELIABLE, "casts a portal from lava and water, lights it and goes in. Not tested enough yet"),
     BLAZE_RODS(State.NOT_BUILT, "finding a fortress and killing blazes"),
     ENDER_PEARLS(State.NOT_BUILT, "getting ender pearls"),
     STRONGHOLD(State.NOT_BUILT, "finding the stronghold and opening the End portal"),

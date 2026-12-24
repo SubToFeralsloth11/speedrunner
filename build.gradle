@@ -40,6 +40,7 @@ if (project.hasProperty('playAs')) {
 if (project.hasProperty('train')) {
     loom.runs.named('server') { vmArgs "-Dspeedrunner.train=${project.train}", '-Xmx2G' }
     // -Paction=<name> asks for an action at the start of the run
+    if (System.getenv('SETUP')) loom.runs.named('server') { vmArgs "-Dspeedrunner.setup=${System.getenv('SETUP')}" }
     if (project.hasProperty('action')) loom.runs.named('server') { vmArgs "-Dspeedrunner.action=${project.action}" }
 }
 

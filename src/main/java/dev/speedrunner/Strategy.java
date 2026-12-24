@@ -1,10 +1,12 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 
 import java.util.Comparator;
@@ -29,6 +31,7 @@ final class Strategy {
     private static final int BUCKETS = 2;
     private static final Want[] ARMOR = {Want.IRON_CHESTPLATE, Want.IRON_LEGGINGS, Want.IRON_HELMET, Want.IRON_BOOTS};
     private static final int SHORE = 7;
+    private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, CLOSE_TO_LAVA = 16;
 
     private final Brain brain;
     private int foodSearch, foodSince = -1;
@@ -138,6 +141,46 @@ final class Strategy {
         if (bucket != null) return bucket;
         BlockPos water = brain.memory().findWater(brain.bot.blockPosition());
         return water != null ? new Activities.Fill(brain, water, Want.WATER_BUCKET) : surface();
+    }
+
+    /** The next step towards the Nether. Null once it is there. */
+    Activity towardsNether() {
+        if (brain.bot.level().dimension() == Level.NETHER) return null;
+        Memory memory = brain.memory();
+        ServerLevel level = brain.bot.level();
+        PortalSite site = brain.portal();
+        if (site != null && level.getBlockState(site.inside().getFirst()).is(Blocks.NETHER_PORTAL)) return new Casting.StepIn(brain, site);
+        if (site == null || Casting.water(level, site) == null) {
+            Activity water = towardsWater();
+            if (water != null) return water;
+        }
+        Activity tool = hasTool(Want.STONE_PICKAXE) ? towards(Want.FLINT_AND_STEEL, 1) : towards(Want.STONE_PICKAXE, 1);
+        if (tool != null) return tool;
+        if (buckets() < BUCKETS && (site == null || Casting.water(level, site) == null)) return towards(Want.BUCKET, brain.count(Want.BUCKET) + 1);
+
+        BlockPos at = brain.bot.blockPosition();
+        BlockPos lava = memory.findLava(at, brain::isSkipped);
+        if (site == null) {
+            if (lava == null || memory.countLava(lava, LAVA_AROUND) < LAVA_NEEDED) return lookForLava(at);
+            if (lava.distManhattan(at) > CLOSE_TO_LAVA) return new Activities.Go(brain, new Goals.Near(lava, CLOSE_TO_LAVA - 6), true, 3000);
+            site = PortalSite.choose(memory, at);
+            if (site == null) return new Activities.Go(brain, new Goals.Away(brain.bot.position(), 5), true, 400);
+            brain.portal(site);
+            brain.milestone("portal started");
+        }
+        PortalSite.Cast cast = null;
+        for (PortalSite.Cast next : site.casts()) {
+            if (cast == null && !level.getBlockState(next.block()).is(Blocks.OBSIDIAN)) cast = next;
+        }
+        if (cast == null) return new Casting.Enter(brain, site);
+        if (Casting.Dig.next(brain, site) != null) return new Casting.Dig(brain, site);
+        if (brain.count(Want.LAVA_BUCKET) > 0) return new Casting.Pour(brain, site, cast);
+        return lava == null ? lookForLava(at) : new Activities.Fill(brain, lava, Want.LAVA_BUCKET);
+    }
+
+    /** Below this height every cave is full of lava. */
+    private Activity lookForLava(BlockPos at) {
+        return at.getY() > LAVA_HEIGHT + 4 ? digDown(LAVA_HEIGHT, 6000) : new Activities.Explore(brain, LAVA_HEIGHT, true);
     }
 
     /** The nearest monster it remembers, or null. */

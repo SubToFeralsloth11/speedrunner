@@ -65,6 +65,7 @@ final class Brain {
 
     private Activity activity;
     private Order order;
+    private PortalSite portal;
     private int restUntil;
     private Activity ordered;
     private int clutches;
@@ -147,6 +148,15 @@ final class Brain {
         restUntil = 0;
         failures = 0;
         goTo(null);
+    }
+
+    /** Where it is building a portal, or null. */
+    PortalSite portal() {
+        return portal;
+    }
+
+    void portal(PortalSite portal) {
+        this.portal = portal;
     }
 
     Strategy strategy() {

@@ -282,6 +282,38 @@ final class Hands {
         bot.swing(InteractionHand.MAIN_HAND);
     }
 
+    /** Empties a bucket against this side of a block. */
+    Result pour(BlockPos wall, Direction side, Predicate<ItemStack> bucket) {
+        retarget(wall);
+        if (!select(bucket)) return Result.FAILED;
+        Vec3 eye = bot.getEyePosition(), middle = Vec3.atCenterOf(wall).add(Vec3.atLowerCornerOf(side.getUnitVec3i()).scale(0.499));
+        for (double a : SPOTS) {
+            for (double b : SPOTS) {
+                Vec3 point = onFace(middle, side, a, b);
+                BlockHitResult hit = ray(point.subtract(eye).normalize(), REACH);
+                if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(wall) || hit.getDirection() != side) continue;
+                lookAt(point, 1);
+                BlockHitResult now = crosshair();
+                if (now.getType() == HitResult.Type.MISS || !now.getBlockPos().equals(wall) || now.getDirection() != side) return miss(PATIENCE * 2);
+                use();
+                return Result.DONE;
+            }
+        }
+        return miss(PATIENCE);
+    }
+
+    /** Takes up a source of water or lava with an empty bucket. */
+    Result scoop(BlockPos source) {
+        retarget(source);
+        if (!select(Want.BUCKET.matches)) return Result.FAILED;
+        lookAt(Vec3.atCenterOf(source).add(0, 0.2, 0), 1.5);
+        Vec3 eye = bot.getEyePosition(), end = eye.add(bot.getViewVector(1).scale(REACH));
+        BlockHitResult hit = bot.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, bot));
+        if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(source)) return miss(PATIENCE * 2);
+        use();
+        return Result.DONE;
+    }
+
     /** One right-click in the air, for items that aim by themselves, like buckets. */
     void use() {
         bot.gameMode.useItem(bot, bot.level(), bot.getMainHandItem(), InteractionHand.MAIN_HAND);

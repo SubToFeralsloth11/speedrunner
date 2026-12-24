@@ -69,6 +69,12 @@ final class Legs {
         jumpNow = false;
     }
 
+    /** Stays here without any route. */
+    void stay(Vec3 point) {
+        stop();
+        hold(point);
+    }
+
     void jump() {
         jumpNow = true;
     }

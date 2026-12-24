@@ -82,6 +82,8 @@ final class ActionCommand {
                     : start(source, brain, action, false, strategy::towardsArmor, tell);
             case WATER_BUCKET -> brain.count(Want.WATER_BUCKET) > 0 ? fail(source, "The speedrunner already has a water bucket")
                     : start(source, brain, action, false, strategy::towardsWater, tell);
+            case NETHER_PORTAL -> strategy.towardsNether() == null ? fail(source, "The speedrunner is already in the Nether")
+                    : start(source, brain, action, false, strategy::towardsNether, tell);
             case CLUTCH -> clutch(source, bot, cheats, tell);
             case HUNT -> {
                 int food = brain.foodPoints();

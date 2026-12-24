@@ -12,6 +12,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
@@ -164,6 +165,26 @@ public final class Memory {
             if (side != Direction.DOWN && kind(pos.getX() + side.getStepX(), pos.getY() + side.getStepY(), pos.getZ() + side.getStepZ()) == Cells.WATER) return true;
         }
         return false;
+    }
+
+    /** The closest lava source that can be reached from above, or null. */
+    BlockPos findLava(BlockPos from, LongPredicate skip) {
+        BlockPos best = null;
+        for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
+            if (entry.getValue() != Blocks.LAVA || skip.test(entry.getLongKey())) continue;
+            BlockPos pos = BlockPos.of(entry.getLongKey());
+            if (kind(pos.getX(), pos.getY() + 1, pos.getZ()) != Cells.OPEN) continue;
+            if (best == null || pos.distSqr(from) < best.distSqr(from)) best = pos;
+        }
+        return best;
+    }
+
+    int countLava(BlockPos around, int distance) {
+        int count = 0;
+        for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
+            if (entry.getValue() == Blocks.LAVA && BlockPos.of(entry.getLongKey()).closerThan(around, distance)) count++;
+        }
+        return count;
     }
 
     BlockPos findWater(BlockPos from) {
