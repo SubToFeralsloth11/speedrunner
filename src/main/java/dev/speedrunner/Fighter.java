@@ -7,6 +7,10 @@ import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 /** Melee the way the player fights: jump, and hit on the way down for a critical hit, then stay out of reach while the weapon recharges. */
 final class Fighter {
     /** Ticks from a jump until the bot is falling fast enough for a critical hit. */
@@ -21,11 +25,14 @@ final class Fighter {
     private static final double JUMP_DISTANCE = 4.8;
     private static final double KEEP = 2.8;
     private static final float DESPERATE = 9;
+    private static final int SHOTS_COME = 48;
+    private static final double SHOT_RANGE = 32, HITS_FIRST = 3.2;
 
     private final Brain brain;
     private final BotPlayer bot;
     private final Hands hands;
     private final Legs legs;
+    private final Map<UUID, Integer> burning = new HashMap<>();
     private int waiting;
     private int hits, crits;
 
@@ -55,6 +62,12 @@ final class Fighter {
         if (flying ? distance > BLAZE_RANGE : distance > 6 || Math.abs(away.y) > 2.5) return false;
 
         hands.select(Want::isWeapon);
+        Blaze shooting = flying ? aboutToShoot() : null;
+        if (shooting != null && !(shooting == target && distance < HITS_FIRST) && hands.block()) {
+            hands.lookAt(shooting.getBoundingBox().getCenter(), 4);
+            legs.push(Vec3.ZERO, false, false);
+            return true;
+        }
         Vec3 middle = box.getCenter();
         Vec3 aim = new Vec3(middle.x, Mth.clamp(eye.y, box.minY + 0.2, box.maxY - 0.15), middle.z).add(target.getDeltaMovement().multiply(1, 0, 1));
         hands.lookAt(aim, 2.5);
@@ -111,18 +124,22 @@ final class Fighter {
         return true;
     }
 
-    /** It hovers and shoots, so there is no waiting for the best moment: get under it behind the shield, and hit whenever it is in reach. */
-    private void fightBlaze(LivingEntity blaze, Vec3 way, double across, double distance, boolean canHit, double ticksLeft) {
-        if (canHit) {
-            hits++;
-            if (!bot.onGround() && bot.getDeltaMovement().y < 0) crits++;
-            hands.hit(blaze);
-            return;
+    /**
+     * The one that is about to shoot, or null. A blaze burns for three seconds before it does, which leaves time to get closer
+     * first and raise the shield only at the end.
+     */
+    private Blaze aboutToShoot() {
+        Blaze worst = null;
+        for (Memory.Sighting sighting : brain.memory().creatures().values()) {
+            if (!(brain.visible(sighting) instanceof Blaze blaze) || !blaze.isAlive()) continue;
+            if (!blaze.isOnFire()) {
+                burning.remove(blaze.getUUID());
+                continue;
+            }
+            int since = burning.computeIfAbsent(blaze.getUUID(), id -> bot.tickCount);
+            if (bot.tickCount - since < SHOTS_COME && worst == null || blaze.distanceTo(bot) > SHOT_RANGE) continue;
+            if (bot.tickCount - since >= SHOTS_COME && (worst == null || blaze.distanceTo(bot) < worst.distanceTo(bot))) worst = blaze;
         }
-        boolean high = blaze.getY() > bot.getY() + 1.2;
-        boolean jump = bot.onGround() && high && ticksLeft < 5 && across < 2.5 && distance < Hands.HIT_REACH + 1.3;
-        // The shield comes down just in time to be able to hit.
-        boolean covered = (distance > 4.5 || ticksLeft > 6) && hands.block();
-        legs.push(across > 1.2 ? way : Vec3.ZERO, !covered && distance > 4, jump);
+        return worst;
     }
 }
