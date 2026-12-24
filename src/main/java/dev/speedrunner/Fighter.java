@@ -7,10 +7,6 @@ import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 /** Melee the way the player fights: jump, and hit on the way down for a critical hit, then stay out of reach while the weapon recharges. */
 final class Fighter {
     /** Ticks from a jump until the bot is falling fast enough for a critical hit. */
@@ -25,14 +21,12 @@ final class Fighter {
     private static final double JUMP_DISTANCE = 4.8;
     private static final double KEEP = 2.8;
     private static final float DESPERATE = 9;
-    private static final int SHOTS_COME = 48;
-    private static final double SHOT_RANGE = 32, HITS_FIRST = 3.2;
+    private static final double UNDER_IT = 2;
 
     private final Brain brain;
     private final BotPlayer bot;
     private final Hands hands;
     private final Legs legs;
-    private final Map<UUID, Integer> burning = new HashMap<>();
     private int waiting;
     private int hits, crits;
 
@@ -61,13 +55,10 @@ final class Fighter {
         boolean flying = target instanceof Blaze;
         if (flying ? distance > BLAZE_RANGE : distance > 6 || Math.abs(away.y) > 2.5) return false;
 
+        // Over a gap or behind a railing it takes a real route to get to.
+        if (flying && away.horizontalDistance() > UNDER_IT
+                && !Ground.straight(brain.memory(), bot.position(), bot.position().add(away.multiply(1, 0, 1).normalize().scale(away.horizontalDistance() - UNDER_IT)), 0.3, false)) return false;
         hands.select(Want::isWeapon);
-        Blaze shooting = flying ? aboutToShoot() : null;
-        if (shooting != null && !(shooting == target && distance < HITS_FIRST) && hands.block()) {
-            hands.lookAt(shooting.getBoundingBox().getCenter(), 4);
-            legs.push(Vec3.ZERO, false, false);
-            return true;
-        }
         Vec3 middle = box.getCenter();
         Vec3 aim = new Vec3(middle.x, Mth.clamp(eye.y, box.minY + 0.2, box.maxY - 0.15), middle.z).add(target.getDeltaMovement().multiply(1, 0, 1));
         hands.lookAt(aim, 2.5);
@@ -124,22 +115,11 @@ final class Fighter {
         return true;
     }
 
-    /**
-     * The one that is about to shoot, or null. A blaze burns for three seconds before it does, which leaves time to get closer
-     * first and raise the shield only at the end.
-     */
-    private Blaze aboutToShoot() {
-        Blaze worst = null;
-        for (Memory.Sighting sighting : brain.memory().creatures().values()) {
-            if (!(brain.visible(sighting) instanceof Blaze blaze) || !blaze.isAlive()) continue;
-            if (!blaze.isOnFire()) {
-                burning.remove(blaze.getUUID());
-                continue;
-            }
-            int since = burning.computeIfAbsent(blaze.getUUID(), id -> bot.tickCount);
-            if (bot.tickCount - since < SHOTS_COME && worst == null || blaze.distanceTo(bot) > SHOT_RANGE) continue;
-            if (bot.tickCount - since >= SHOTS_COME && (worst == null || blaze.distanceTo(bot) < worst.distanceTo(bot))) worst = blaze;
-        }
-        return worst;
+    /** Hits it right now if it can, without going for a critical hit. */
+    boolean strike(LivingEntity target) {
+        if (!Want.isWeapon(bot.getMainHandItem()) || bot.getAttackStrengthScale(0.5f) <= READY || !hands.crosshairOn(target, Hands.HIT_REACH)) return false;
+        hits++;
+        hands.hit(target);
+        return true;
     }
 }

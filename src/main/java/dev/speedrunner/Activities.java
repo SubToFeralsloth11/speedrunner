@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.AbstractCraftingMenu;
@@ -162,7 +163,9 @@ final class Activities {
                 return State.BUSY;
             }
             if (entity instanceof LivingEntity prey && brain.fighter.fight(prey)) return State.BUSY;
-            return switch (brain.walker.go(new Goals.Near(BlockPos.containing(last.pos()), 2), true, brain.memory())) {
+            boolean hovers = last.type() == EntityTypes.BLAZE;
+            if (hovers) brain.walker.withoutBridges();
+            return switch (brain.walker.go(new Goals.Near(BlockPos.containing(last.pos()), hovers ? 3.2 : 2), true, brain.memory())) {
                 case MOVING -> State.BUSY;
                 case BLOCKED -> State.FAILED;
                 case ARRIVED -> {

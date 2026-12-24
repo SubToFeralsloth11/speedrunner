@@ -31,7 +31,7 @@ final class Walker implements Route.Tools {
     private Route.Step unknown;
     private int stared, settling;
     private int nextPlan;
-    private boolean active, mayDig;
+    private boolean active, mayDig, bridges = true;
 
     Walker(BotPlayer bot, Hands hands) {
         this.bot = bot;
@@ -39,7 +39,13 @@ final class Walker implements Route.Tools {
         legs = new Legs(bot);
     }
 
+    /** For this tick, only over ground that is there. */
+    void withoutBridges() {
+        bridges = false;
+    }
+
     void begin() {
+        bridges = true;
         if (!active && goal != null) stop();
         active = false;
     }
@@ -75,7 +81,7 @@ final class Walker implements Route.Tools {
 
     @Override
     public int spareBlocks() {
-        return hands.spareBlocks();
+        return bridges ? hands.spareBlocks() : 0;
     }
 
     @Override

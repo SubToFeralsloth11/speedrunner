@@ -151,6 +151,8 @@ final class Legs {
             Vec3 way = (lean != null ? lean : hold).subtract(bot.position()).multiply(1, 0, 1);
             if (way.length() > (lean != null ? 0.1 : 0.2)) pressTowards(way.normalize(), true);
             jump |= jumpNow;
+            // Leaning out over an edge, it must not let go of the key.
+            if (!jump && bot.onGround() && !Ground.safeBelow(memory, bot.position().add(bot.getDeltaMovement().multiply(SLIDE, 0, SLIDE)))) sneak = true;
             ticksWithoutProgress = 0;
         } else if (!arrived()) {
             countProgress();

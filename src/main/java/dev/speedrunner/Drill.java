@@ -9,10 +9,11 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Many short fights in a closed arena, to see how well the bot does against each kind of monster.
- * -Dspeedrunner.drill=zombie,2xzombie,skeleton, or nether:2xblazeshieldbridge for the Nether and a narrow bridge without railings.
+ * -Dspeedrunner.drill=zombie,2xzombie,skeleton, or nether:2xblazeshieldbridge for the Nether and a narrow bridge without railings,
+ * and off2xblazeshieldbridge when they start next to the bridge.
  */
 final class Drill {
-    private static final int ROUNDS = 20, ROUND_TICKS = 700;
+    private static final int ROUNDS = 20, ROUND_TICKS = 1200;
     private static final Vec3 START = new Vec3(0.5, 201, 0.5);
 
     private final String[] fights;
@@ -112,12 +113,15 @@ final class Drill {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
             return;
         }
-        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "");
+        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "").replace("off", "");
+        boolean off = fights[fight].startsWith("off");
         boolean bridge = fights[fight].endsWith("bridge");
         run("fill -12 200 -12 12 205 12 " + (bridge ? "air" : "stone outline"), "fill -11 201 -11 11 205 11 air", "fill -12 200 -12 12 200 12 " + (bridge ? "air" : "nether_bricks"),
                 bridge ? "fill -2 200 -20 2 200 20 nether_bricks" : "fill 0 199 0 0 199 0 air", "tp Speedrunner 0.5 201 0.5 0 0");
         hurt = fights[fight].startsWith("hurt");
         run("clear Speedrunner cobblestone", "clear Speedrunner cooked_beef");
+        if (nether) run("item replace entity Speedrunner hotbar.3 with cobblestone 64",
+                "item replace entity Speedrunner hotbar.1 with cobblestone 64", "item replace entity Speedrunner hotbar.2 with cooked_beef 8", "item replace entity Speedrunner hotbar.4 with iron_pickaxe");
         if (hurt) {
             run("item replace entity Speedrunner hotbar.1 with cobblestone 32", "item replace entity Speedrunner hotbar.2 with cooked_beef 8");
             bot.setHealth(8);
@@ -127,7 +131,7 @@ final class Drill {
             count = Integer.parseInt(name.substring(0, name.indexOf('x')));
             name = name.substring(name.indexOf('x') + 1);
         }
-        for (int i = 0; i < count; i++) run("summon " + name + " " + (bridge ? i % 3 - 1 : i * 3 - 2) + ".5 201 " + (bridge ? 8 + i / 3 * 2 : 8) + ".5 {Tags:[\"foe\"],PersistenceRequired:1b}");
+        for (int i = 0; i < count; i++) run("summon " + name + " " + (off ? 8 : bridge ? i % 3 - 1 : i * 3 - 2) + ".5 " + (off ? 203 : 201) + " " + (bridge ? 8 + i / 3 * 2 : 8) + ".5 {Tags:[\"foe\"],PersistenceRequired:1b}");
         // An enderman does not start it, so the bot has to.
         if (name.equals("enderman")) {
             level.getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe")).stream().findFirst().ifPresent(foe -> {

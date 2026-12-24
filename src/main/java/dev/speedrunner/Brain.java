@@ -70,6 +70,7 @@ final class Brain {
     private final Eyes eyes;
     private final Mouse mouse = new Mouse();
     private final Strategy strategy;
+    private final Volleys volleys;
     private final Map<ResourceKey<Level>, Memory> memories = new HashMap<>();
     private final Long2LongOpenHashMap skipped = new Long2LongOpenHashMap();
     private final Set<UUID> ignored = new HashSet<>();
@@ -116,6 +117,7 @@ final class Brain {
         walker = new Walker(bot, hands);
         fighter = new Fighter(this);
         strategy = new Strategy(this);
+        volleys = new Volleys(this);
     }
 
     Memory memory() {
@@ -223,7 +225,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !volleys.block(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -575,9 +577,20 @@ final class Brain {
         for (BlockPos wall : walls) {
             if (!bot.level().getBlockState(wall).canBeReplaced() || isSkipped(wall.asLong())) continue;
             if (!bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(wall)).isEmpty()) continue; // someone stands there
+            // On a narrow bridge it has to start with what the wall stands on.
+            while (!isSupported(wall) && wall.getY() >= feet.getY()) wall = wall.below();
+            if (!isSupported(wall) || isSkipped(wall.asLong())) continue;
             walker.legs.stay(Vec3.atBottomCenterOf(feet));
             if (hands.place(wall, Hands::isSpare, memory) == Hands.Result.FAILED) skip(wall);
             return true;
+        }
+        return false;
+    }
+
+    private boolean isSupported(BlockPos pos) {
+        for (Direction side : Direction.values()) {
+            BlockPos next = pos.relative(side);
+            if (!bot.level().getBlockState(next).canBeReplaced() && !bot.level().getBlockState(next).getShape(bot.level(), next).isEmpty()) return true;
         }
         return false;
     }
@@ -628,6 +641,7 @@ final class Brain {
             if (!(visible(sighting) instanceof LivingEntity creature) || !creature.isAlive()) continue;
             if (!(creature instanceof Enemy) || LEFT_ALONE.contains(sighting.type()) && bot.getLastHurtByMob() != creature) continue;
             double distance = creature.distanceTo(bot);
+            if (creature instanceof Blaze && isIgnored(sighting.id()) && distance > ARMS_LENGTH) continue;
             // One that already hit it from afar will do it again.
             boolean sniper = isShooter(sighting.type()) && bot.getLastHurtByMob() == creature;
             if (distance > (sniper ? 24 : isShooter(sighting.type()) ? 14 : sighting.type() == EntityTypes.CREEPER ? 8 : 6)
@@ -649,8 +663,14 @@ final class Brain {
             cornered = bot.tickCount + 100;
         }
         if (!weak && fighter.fight(worst)) return true;
-        Route.Goal goal = weak ? new Goals.Away(worst.position(), 24) : new Goals.Near(worst.blockPosition(), 2);
-        return walker.go(goal, false, memory) != Walker.Result.BLOCKED || fighter.fight(worst);
+        if (weak) return walker.go(new Goals.Away(worst.position(), 24), false, memory) != Walker.Result.BLOCKED || fighter.fight(worst);
+        if (!(worst instanceof Blaze)) return walker.go(new Goals.Near(worst.blockPosition(), 2), false, memory) != Walker.Result.BLOCKED || fighter.fight(worst);
+        // Hovering over a drop it is not worth the risk. The shield has to do then.
+        walker.withoutBridges();
+        if (walker.go(new Goals.Near(worst.blockPosition(), 3.2), true, memory) != Walker.Result.BLOCKED) return true;
+        ignore(worst.getUUID());
+        foe = null;
+        return false;
     }
 
     static boolean isShooter(EntityType<?> type) {
