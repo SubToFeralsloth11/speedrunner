@@ -12,3 +12,4 @@ give Speedrunner green_bed 1
 give Speedrunner yellow_bed 1
 give Speedrunner black_bed 1
 give Speedrunner water_bucket
+give Speedrunner snowball 48

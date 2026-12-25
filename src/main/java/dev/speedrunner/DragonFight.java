@@ -8,6 +8,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
+import net.minecraft.world.entity.projectile.hurtingprojectile.DragonFireball;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
@@ -16,13 +17,17 @@ import net.minecraft.world.phys.Vec3;
  * its health. A block between the bed and itself takes the blast.
  */
 final class DragonFight extends Activity {
-    private static final double WAITING_PLACE = 9, CLOUD_MARGIN = 2.5, ARRIVED = 26, OUT = 10;
-    private static final float HURT = 14;
+    private static final double WAITING_PLACE = 9, CLOUD_MARGIN = 2.5, ARRIVED = 26, ISLAND = 70, FIREBALL_RANGE = 40, FIREBALL_MISSES = 8, OUT = 10, BESIDE = 9;
+    private static final float HURT = 14, LOW = 10;
+    /** The towers are much higher than the ground. */
+    private static final int HIGHEST = 68;
     private static final BlockPos LIKELY = new BlockPos(0, 0, 10);
     private static final double BED_HEIGHT = 0.55, BEHIND = 0.3;
     /** The head swings round after it landed. */
     private static final int STILL = 5;
 
+    private final Crystals crystals;
+    private boolean arrived, seen;
     private int blown, still;
     private Vec3 lastHead = Vec3.ZERO;
     private Spot spot;
@@ -44,6 +49,7 @@ final class DragonFight extends Activity {
 
     DragonFight(Brain brain) {
         super(brain);
+        crystals = new Crystals(brain);
     }
 
     @Override
@@ -56,10 +62,14 @@ final class DragonFight extends Activity {
         ServerLevel level = brain.bot.level();
         EnderDragon dragon = level.getDragons().stream().filter(d -> d.dragonDeathTime == 0 && d.isAlive()).findFirst().orElse(null);
         if (ticks() % 100 == 0 && dragon != null) brain.note("  dragon " + Mth.ceil(dragon.getHealth()) + " health, " + dragon.getPhaseManager().getCurrentPhase().getPhase());
-        BlockPos middle = ground(BlockPos.ZERO);
-        if (brain.bot.position().multiply(1, 0, 1).length() > ARRIVED) return go(new Goals.Near(ground(new BlockPos(9, 0, 0)), 8));
+        if (brain.bot.position().multiply(1, 0, 1).length() > (arrived ? ISLAND : ARRIVED + 1)) return go(new Goals.Towards(0, 0, HIGHEST, ARRIVED));
+        arrived = true;
         brain.reach("at the fountain");
-        if (dragon == null) return ticks() > 100 ? State.DONE : State.BUSY;
+        if (dragon == null) {
+            if (blown > 0 || seen) brain.reach("dragon is dead");
+            return ticks() > 100 ? State.DONE : State.BUSY;
+        }
+        seen = true;
         still = dragon.head.position().distanceTo(lastHead) < 0.15 ? still + 1 : 0;
         lastHead = dragon.head.position();
         boolean sits = dragon.getPhaseManager().getCurrentPhase().isSitting();
@@ -72,6 +82,12 @@ final class DragonFight extends Activity {
             }
             return await(dragon);
         }
+        boolean flames = dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.SITTING_FLAMING;
+        boolean almost = spot != null && isBed(spot) && brain.bot.position().distanceTo(Vec3.atBottomCenterOf(spot.stand())) < 1.2;
+        if (flames && !almost) {
+            spot = null;
+            return beside(dragon);
+        }
         if (brain.count(DragonFight::isBed) == 0 && (spot == null || !isBed(spot))) return strike(dragon);
         if (spot == null && still < STILL) {
             return goToHead(dragon);
@@ -83,6 +99,53 @@ final class DragonFight extends Activity {
             if (spot == null) return strike(dragon);
         }
         return blowUp(dragon);
+    }
+
+    /** While it breathes fire: close by, but to the side of it, for when it stops. */
+    private State beside(EnderDragon dragon) {
+        if (inCloud()) return State.BUSY;
+        Vec3 head = dragon.head.position().multiply(1, 0, 1), out = head.normalize(), side = new Vec3(-out.z, 0, out.x);
+        if (side.dot(brain.bot.position().subtract(head)) < 0) side = side.scale(-1);
+        go(new Goals.Near(ground(BlockPos.containing(head.add(side.scale(BESIDE)).add(out.scale(2)))), 1.5));
+        brain.hands.lookAt(dragon.head.position(), 5);
+        return State.BUSY;
+    }
+
+    /** Gets away from the purple clouds, and from the fireballs that make them before they are there. */
+    private boolean inCloud() {
+        Vec3 me = brain.bot.position();
+        for (DragonFireball ball : brain.bot.level().getEntitiesOfClass(DragonFireball.class, brain.bot.getBoundingBox().inflate(FIREBALL_RANGE))) {
+            Vec3 speed = ball.getDeltaMovement(), way = me.subtract(ball.position());
+            if (speed.lengthSqr() < 1e-4 || speed.dot(way) <= 0) continue;
+            Vec3 lands = ball.position().add(speed.normalize().scale(speed.normalize().dot(way)));
+            if (lands.distanceTo(me) < FIREBALL_MISSES) return flee(lands, FIREBALL_MISSES);
+        }
+        AreaEffectCloud worst = null;
+        double least = CLOUD_MARGIN;
+        for (AreaEffectCloud cloud : brain.bot.level().getEntitiesOfClass(AreaEffectCloud.class, brain.bot.getBoundingBox().inflate(12))) {
+            double left = cloud.position().subtract(me).horizontalDistance() - cloud.getRadius();
+            if (left < least && Math.abs(cloud.getY() - me.y) < 4) {
+                least = left;
+                worst = cloud;
+            }
+        }
+        return worst != null && flee(worst.position(), worst.getRadius() + CLOUD_MARGIN + 1.5);
+    }
+
+    /** Straight away, as long as there is ground to run on. */
+    private boolean flee(Vec3 from, double distance) {
+        Vec3 me = brain.bot.position(), way = me.subtract(from).multiply(1, 0, 1);
+        way = way.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : way.normalize();
+        for (int turn : new int[] {0, 40, -40, 80, -80}) {
+            Vec3 there = me.add(way.yRot((float) Math.toRadians(turn)).scale(3));
+            int height = ground(BlockPos.containing(there)).getY();
+            if (Math.abs(height - me.y) > 1.3 || !Ground.straight(brain.memory(), me, there, 0.3, false)) continue;
+            brain.walker.legs.push(there.subtract(me).multiply(1, 0, 1).normalize(), true, height > me.y + 0.6);
+            brain.hands.lookAt(there.add(0, 1.4, 0), 10);
+            return true;
+        }
+        go(new Goals.Away(from, distance));
+        return true;
     }
 
     private State goToHead(EnderDragon dragon) {
@@ -109,9 +172,8 @@ final class DragonFight extends Activity {
 
     /** Out of the purple clouds, eating when it has to. */
     private State await(EnderDragon dragon) {
-        for (AreaEffectCloud cloud : brain.bot.level().getEntitiesOfClass(AreaEffectCloud.class, brain.bot.getBoundingBox().inflate(9))) {
-            if (cloud.position().distanceTo(brain.bot.position()) < cloud.getRadius() + CLOUD_MARGIN) return go(new Goals.Away(cloud.position(), cloud.getRadius() + CLOUD_MARGIN + 2));
-        }
+        if (inCloud()) return State.BUSY;
+        if (brain.bot.getHealth() > LOW && dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.LANDING_APPROACH && crystals.tick()) return State.BUSY;
         double far = brain.bot.position().multiply(1, 0, 1).length();
         if (far < WAITING_PLACE - 3 || far > WAITING_PLACE + 4) {
             Vec3 way = brain.bot.position().multiply(1, 0, 1).normalize().scale(WAITING_PLACE);
