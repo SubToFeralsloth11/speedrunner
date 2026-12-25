@@ -2,6 +2,7 @@ package dev.speedrunner;
 
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.level.Level;
@@ -33,6 +34,10 @@ final class Walker implements Route.Tools {
     private Route.Step unknown;
     private int stared, settling;
     private int nextPlan;
+    /** From this many blocks on it is quicker than sneaking. */
+    private static final int LONG_BRIDGE = 3;
+
+    private GodBridge bridge;
     private boolean active, mayDig, bridges = true;
     private Vec3 spot;
     private int spotSince, lastGo, closestSince;
@@ -143,7 +148,14 @@ final class Walker implements Route.Tools {
             closest = left;
             closestSince = bot.tickCount;
         }
+        if (bridge != null && bot.tickCount - lastGo > 1) bridge = null; // something else came first
         lastGo = bot.tickCount;
+        if (bridge != null) {
+            if (bridge.run() == Activity.State.BUSY) return Result.MOVING;
+            bridge = null;
+            nextPlan = 0;
+            legs.stop();
+        }
         if (bot.tickCount - spotSince > NOWHERE || bot.tickCount - closestSince > NO_CLOSER) {
             closestTo = null;
             for (Route.Step step : new Route.Step[] {legs.nextStep(), unknown}) if (step != null) avoid.put(step.key(), bot.tickCount + AVOID_TICKS);
@@ -227,6 +239,12 @@ final class Walker implements Route.Tools {
                 check(result, next);
             }
         } else {
+            int blocks = Math.min(legs.bridgeAhead(memory), hands.spareBlocks());
+            if (blocks >= LONG_BRIDGE && bot.onGround() && BlockPos.containing(bot.position()).equals(BlockPos.containing(previous.pos()))) {
+                bridge = new GodBridge(bot.brain(), Direction.getNearest(next.x() - previous.x(), 0, next.z() - previous.z(), Direction.NORTH), blocks);
+                bot.brain().note("  " + bridge);
+                return true;
+            }
             legs.lean(next.pos());
             check(hands.place(floor, Hands::isSpare, memory), next);
         }

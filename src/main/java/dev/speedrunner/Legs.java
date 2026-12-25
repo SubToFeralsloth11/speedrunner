@@ -73,6 +73,20 @@ final class Legs {
         jumpNow = false;
     }
 
+    /** How many blocks in a row it has to put down from here on, straight ahead at this height. */
+    int bridgeAhead(Memory memory) {
+        Route.Step from = previousStep();
+        if (from == null || next >= route.size()) return 0;
+        int dx = route.get(next).x() - from.x(), dz = route.get(next).z() - from.z(), blocks = 0;
+        if (Math.abs(dx) + Math.abs(dz) != 1) return 0;
+        for (int i = next; i < route.size(); i++, blocks++) {
+            Route.Step step = route.get(i);
+            if (!step.place() || step.y() != from.y() || step.x() != from.x() + dx * (blocks + 1) || step.z() != from.z() + dz * (blocks + 1)) break;
+            if (memory.kind(step.x(), step.y() - 1, step.z()) == Cells.SOLID || Route.blocks(memory.kind(step.x(), step.y(), step.z())) || Route.blocks(memory.kind(step.x(), step.y() + 1, step.z()))) break;
+        }
+        return blocks;
+    }
+
     /** Stays here without any route. */
     void stay(Vec3 point) {
         stop();
