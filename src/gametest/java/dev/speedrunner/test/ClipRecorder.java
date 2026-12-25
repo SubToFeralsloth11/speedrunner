@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.ChatVisiblity;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
@@ -33,6 +34,8 @@ import java.util.function.Consumer;
 /** Films the bot for the website. Only runs with -Pclips=[folder], and needs ffmpeg. */
 public class ClipRecorder implements FabricClientGameTest {
     private static final int WIDTH = 1280, HEIGHT = 720, FRAMES_PER_TICK = 3;
+    private static final int GUI_SCALE = 3, OUTSIDE_AGAIN = 40;
+    private static final double GENTLE = 0.45;
     /** For whole runs: pictures per tick, seconds in each part of the film, and ticks after which he is really gone. */
     private static final int RUN_FRAMES = 2, PART = 240, GONE = 120;
     private static final String SEED = "9035655260363054542";
@@ -46,6 +49,9 @@ public class ClipRecorder implements FabricClientGameTest {
     private TestSingleplayerContext world;
     private Path out;
     private double cameraYaw, cameraDistance;
+    /** Where he looks, smoothed once and twice. */
+    private double[] yaw, pitch;
+    private int sinceSwitch;
     private Vec3 cameraSpot;
     private boolean cheats = true;
     private int frame;
@@ -56,6 +62,7 @@ public class ClipRecorder implements FabricClientGameTest {
         String folder = System.getProperty("speedrunner.clips");
         if (folder == null) return;
         out = Path.of(folder);
+        Overlay.register();
         game = context;
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> chat.add(message.getString()));
         String only = System.getProperty("speedrunner.clip", "");
@@ -170,6 +177,7 @@ public class ClipRecorder implements FabricClientGameTest {
             world = created;
             server("difficulty normal");
             server("gamemode spectator @a");
+            server("gamerule locator_bar false");
             server("effect give @a night_vision infinite 0 true"); // only for the camera, he is not there yet
             game.waitTicks(100);
             server("execute as @a[name=!Speedrunner] at @s positioned over motion_blocking_no_leaves run tp @s ~ ~ ~");
@@ -177,8 +185,9 @@ public class ClipRecorder implements FabricClientGameTest {
                 mc.setCameraEntity(mc.player);
                 mc.options.renderDistance().set(10);
                 mc.options.fov().set(70);
+                mc.options.chatVisibility().set(ChatVisiblity.HIDDEN);
             });
-            if (!game.computeOnClient(mc -> mc.gui.hud.isHidden())) game.getInput().pressKey(GLFW.GLFW_KEY_F1);
+            if (game.computeOnClient(mc -> mc.gui.hud.isHidden())) game.getInput().pressKey(GLFW.GLFW_KEY_F1);
             server("time set 0");
             server("execute as @a[name=!Speedrunner] at @s run speedrunner");
             game.waitFor(mc -> bot(mc) != null, 1200);
@@ -214,6 +223,7 @@ public class ClipRecorder implements FabricClientGameTest {
             };
             for (int tick = 0; tick < most && gone < GONE; tick++) {
                 game.waitTick();
+                look();
                 boolean there = game.computeOnClient(mc -> {
                     AbstractClientPlayer bot = mc.level == null || mc.player == null ? null : bot(mc);
                     if (bot != null && bot.isAlive()) camera.aim(mc, bot);
@@ -274,6 +284,7 @@ public class ClipRecorder implements FabricClientGameTest {
         server("time set 3000");
         server("execute as @a[name=!Speedrunner] run speedrunner remove");
         server("gamemode spectator @a");
+        server("gamerule locator_bar false");
         server("effect give @a night_vision infinite 0 true");
         server("tp @a " + place.x + " " + place.y + " " + place.z + " 0 0");
         game.waitTicks(100);
@@ -282,8 +293,9 @@ public class ClipRecorder implements FabricClientGameTest {
             mc.setCameraEntity(mc.player);
             mc.options.renderDistance().set(12);
             mc.options.fov().set(70);
+            mc.options.chatVisibility().set(ChatVisiblity.HIDDEN);
         });
-        if (!game.computeOnClient(mc -> mc.gui.hud.isHidden())) game.getInput().pressKey(GLFW.GLFW_KEY_F1);
+        if (game.computeOnClient(mc -> mc.gui.hud.isHidden())) game.getInput().pressKey(GLFW.GLFW_KEY_F1);
         game.waitFor(mc -> bot(mc) != null, 1200);
         game.waitTicks(20);
         // He may have walked off by now.
@@ -309,6 +321,7 @@ public class ClipRecorder implements FabricClientGameTest {
             saved.set(0);
             for (int tick = 0; tick < most && left != 0; tick++) {
                 game.waitTick();
+                look();
                 int number = tick;
                 boolean there = game.computeOnClient(mc -> {
                     if (bot(mc) == null) return false;
@@ -324,6 +337,7 @@ public class ClipRecorder implements FabricClientGameTest {
             Camera[] result = {null};
             for (int tick = 0; speed > 1 && tick < 80; tick++) { // the result, at normal speed and from the front
                 game.waitTick();
+                look();
                 game.runOnClient(mc -> {
                     if (bot(mc) == null) return;
                     if (result[0] == null) {
@@ -344,6 +358,34 @@ public class ClipRecorder implements FabricClientGameTest {
         } catch (IOException | InterruptedException e) {
             throw new AssertionError(e);
         }
+    }
+
+    /** Takes over what he has for the overlay, and turns his head smoothly to where he really looks, which other players only see in steps. */
+    private void look() {
+        Overlay.State state = world.getServer().computeOnServer(server -> server.getPlayerList().getPlayers().stream().filter(p -> p.getScoreboardName().equals("Speedrunner")).findFirst().map(Overlay.State::of).orElse(null));
+        Overlay.show(state);
+        game.runOnClient(mc -> {
+            AbstractClientPlayer bot = mc.level == null || mc.player == null ? null : bot(mc);
+            if (state == null || bot == null) {
+                yaw = null;
+                return;
+            }
+            if (yaw == null) {
+                yaw = new double[] {state.yaw(), state.yaw()};
+                pitch = new double[] {state.pitch(), state.pitch()};
+            }
+            float yawBefore = (float) yaw[1], pitchBefore = (float) pitch[1];
+            // Twice, so that it also starts and stops turning gently.
+            yaw[0] += Mth.wrapDegrees(state.yaw() - yaw[0]) * GENTLE;
+            yaw[1] += (yaw[0] - yaw[1]) * GENTLE;
+            pitch[0] += (state.pitch() - pitch[0]) * GENTLE;
+            pitch[1] += (pitch[0] - pitch[1]) * GENTLE;
+            bot.yHeadRotO = bot.yRotO = yawBefore;
+            bot.yHeadRot = (float) yaw[1];
+            bot.setYRot((float) yaw[1]);
+            bot.xRotO = pitchBefore;
+            bot.setXRot((float) pitch[1]);
+        });
     }
 
     /** Renders one frame between two ticks. The game itself does not go on meanwhile, so the clip has the real speed. */
@@ -378,6 +420,8 @@ public class ClipRecorder implements FabricClientGameTest {
         int width = mc.getWindow().getWidth(), height = mc.getWindow().getHeight();
         mc.getWindow().setWidth(WIDTH);
         mc.getWindow().setHeight(HEIGHT);
+        int scale = mc.getWindow().getGuiScale();
+        mc.getWindow().setGuiScale(GUI_SCALE);
         mc.gameRenderer.mainRenderTarget().resize(WIDTH, HEIGHT);
         mc.gameRenderer.update(time);
         mc.gameRenderer.extract(time, true);
@@ -392,6 +436,7 @@ public class ClipRecorder implements FabricClientGameTest {
         });
         mc.getWindow().setWidth(width);
         mc.getWindow().setHeight(height);
+        mc.getWindow().setGuiScale(scale);
         mc.gameRenderer.mainRenderTarget().resize(width, height);
     }
 
@@ -416,8 +461,13 @@ public class ClipRecorder implements FabricClientGameTest {
             if (cameraDistance == 0) cameraDistance = room;
             cameraDistance = room < cameraDistance ? room : cameraDistance + (room - cameraDistance) * 0.1;
             // Without room to film from, for example in a tunnel, it shows what he sees.
-            boolean tight = cameraDistance < (mc.getCameraEntity() == bot ? 2.6 : 1.5);
-            mc.setCameraEntity(tight ? bot : mc.player);
+            boolean inside = mc.getCameraEntity() == bot, tight = cameraDistance < (inside ? 2.6 : 1.5);
+            // Not back and forth all the time.
+            sinceSwitch++;
+            if (tight != inside && (tight || sinceSwitch > OUTSIDE_AGAIN)) {
+                mc.setCameraEntity(tight ? bot : mc.player);
+                sinceSwitch = 0;
+            }
             put(mc, head.add(way.normalize().scale(cameraDistance)), head);
         };
     }
