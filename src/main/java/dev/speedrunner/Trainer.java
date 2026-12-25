@@ -127,6 +127,33 @@ final class Trainer {
         } else if ((ticks - stoodSince) % STUCK_REPORT == STUCK_REPORT - 1) {
             print("  still at " + stood + " with " + bot.brain().doing() + ": " + bot.brain().walker.describe());
         }
+        if (ticks % 400 == 0 && bot.level().dimension() != Level.OVERWORLD) {
+            var all = bot.level().getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, bot.getBoundingBox().inflate(128));
+            long n32 = all.stream().filter(e -> e.distanceTo(bot) < 32).count(), n64 = all.stream().filter(e -> e.distanceTo(bot) < 64).count(), los = all.stream().filter(e -> e.distanceTo(bot) < 64 && bot.hasLineOfSight(e)).count();
+            long known = bot.memory().creatures().values().stream().filter(c -> c.type() == net.minecraft.world.entity.EntityTypes.ENDERMAN).count();
+            var kinds = new TreeMap<String, Integer>();
+            for (var e : bot.level().getAllEntities()) if (e instanceof net.minecraft.world.entity.Mob) kinds.merge(e.getName().getString(), 1, Integer::sum);
+            print("ENDERMEN 32: " + n32 + " 64: " + n64 + " 128: " + all.size() + " in sight " + los + " known " + known + " biome " + bot.level().getBiome(bot.blockPosition()).getRegisteredName() + " at " + bot.blockPosition().toShortString() + " all " + kinds);
+        }
+        if (ticks % 1500 == 0 && ticks >= 1500 && bot.level().dimension() != Level.OVERWORLD) {
+            var lvl = bot.level();
+            var all = lvl.getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, bot.getBoundingBox().inflate(150, 100, 150));
+            record Spot(int score, BlockPos pos) {}
+            List<Spot> spots = new ArrayList<>();
+            for (int x = -50; x <= 140; x += 3) for (int z = -110; z <= 130; z += 3) {
+                if (!lvl.hasChunk(x >> 4, z >> 4)) continue;
+                for (int y = 32; y < 115; y++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    if (!lvl.getBlockState(pos.below()).is(Blocks.WARPED_NYLIUM) || !lvl.getBlockState(pos).getCollisionShape(lvl, pos).isEmpty() || !lvl.getBlockState(pos.above()).isAir()) continue;
+                    Vec3 eye = new Vec3(x + 0.5, y + 1.6, z + 0.5);
+                    int n = 0;
+                    for (var e : all) if (e.getEyePosition().distanceTo(eye) < 50 && lvl.clip(new net.minecraft.world.level.ClipContext(eye, e.getEyePosition(), net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, bot)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) n++;
+                    spots.add(new Spot(n, pos));
+                }
+            }
+            for (Spot spot : spots) if (spot.score() >= 2) print("SPOT " + spot.score() + " " + spot.pos().toShortString());
+            print("SPOTS " + spots.size() + " endermen " + all.size());
+        }
         if (ticks % 200 == 0) {
             print(String.format("  at %d %d %d, health %.0f, food %d, %s", bot.getBlockX(), bot.getBlockY(), bot.getBlockZ(), bot.getHealth(),
                     bot.getFoodData().getFoodLevel(), bot.brain().doing()));

@@ -1,0 +1,2 @@
+gamemode spectator Speedrunner
+execute in minecraft:the_nether run tp Speedrunner 46 60 19
