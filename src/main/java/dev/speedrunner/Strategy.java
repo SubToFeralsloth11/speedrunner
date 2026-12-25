@@ -359,7 +359,7 @@ final class Strategy {
         BlockPos at = brain.bot.blockPosition();
         BlockPos target = want == Want.COBBLE ? memory.findNearby(at, 20, state -> want.source.test(state.getBlock()), brain::isSkipped)
                 : memory.findLandmark(at, want.source, brain::isSkipped);
-        if (target != null && target.distManhattan(at) < 90) return new Activities.Mine(brain, target);
+        if (target != null && target.distManhattan(at) < 160) return new Activities.Mine(brain, target);
         return switch (want) {
             case COBBLE -> digDown(at.getY() - 4, 600);
             case RAW_IRON -> at.getY() > IRON_HEIGHT + 8 ? digDown(IRON_HEIGHT, 4000) : new Activities.Explore(brain, IRON_HEIGHT, true);

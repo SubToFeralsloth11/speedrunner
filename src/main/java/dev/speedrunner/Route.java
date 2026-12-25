@@ -53,7 +53,7 @@ final class Route {
     private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000;
     /** Costs are in ticks. */
     private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
-            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DEEP_GAP = 70, DIG_WET = 120, GUESS_DIGGING = 9,
+            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 8, DEEP_GAP = 70, DIG_WET = 120, UNDER_WATER = 60, GUESS_DIGGING = 9,
             LEDGE = 14, DEADLY_GAP = 300, DEADLY_BRIDGE = 60;
     private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
@@ -213,7 +213,7 @@ final class Route {
         switch (Cells.kind(cell)) {
             case Cells.OPEN: return 0;
             case Cells.WATER: return SWIM - RUN;
-            case Cells.UNKNOWN: return guessCost;
+            case Cells.UNKNOWN: return guessCost + (memory.isUnderWater(x, y, z) ? UNDER_WATER : 0);
             case Cells.DANGER: return IMPOSSIBLE;
             default:
         }
@@ -229,7 +229,7 @@ final class Route {
             if (next == Cells.DANGER) return IMPOSSIBLE; // it could be lava, which would come out
             if (next == Cells.WATER) wet = DIG_WET;
         }
-        return ticks + DIG_EXTRA + wet;
+        return ticks + DIG_EXTRA + (wet == 0 && memory.isUnderWater(x, y, z) ? UNDER_WATER : wet);
     }
 
     /** The first block that is in the way of getting from one step to the next, or null. */

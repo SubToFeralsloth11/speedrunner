@@ -1,11 +1,14 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -15,18 +18,31 @@ import java.util.Map;
 final class Landmarks {
     static final String VILLAGE = "village", SPAWNER = "spawner", WARPED = "warped", STRONGHOLD = "stronghold";
 
+    private static final Block[] BLOCKS = {Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.GRAVEL, Blocks.LAVA, Blocks.WATER};
+
     private final Map<String, BlockPos> places = new HashMap<>();
+    private final Map<BlockPos, Block> blocks = new HashMap<>();
 
     Landmarks(long seed) {
         try (InputStream file = Landmarks.class.getResourceAsStream("/routes/" + seed + ".txt")) {
             if (file == null) return;
+            List<String> kinds = List.of("iron", "coal", "gravel", "lava", "water");
             for (String line : new String(file.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
                 String[] words = line.trim().split(" ");
-                if (words.length == 4) places.put(words[0], new BlockPos(Integer.parseInt(words[1]), Integer.parseInt(words[2]), Integer.parseInt(words[3])));
+                if (words.length != 4) continue;
+                BlockPos pos = new BlockPos(Integer.parseInt(words[1]), Integer.parseInt(words[2]), Integer.parseInt(words[3]));
+                int kind = kinds.indexOf(words[0]);
+                if (kind < 0) places.put(words[0], pos);
+                else blocks.put(pos, BLOCKS[kind]);
             }
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** Blocks in the Overworld that it saw in earlier runs. */
+    void recall(Memory memory) {
+        blocks.forEach(memory::expect);
     }
 
     /** Null when it does not know. */

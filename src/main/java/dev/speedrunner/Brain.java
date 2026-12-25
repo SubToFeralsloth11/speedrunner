@@ -128,7 +128,11 @@ final class Brain {
     }
 
     Memory memory() {
-        return memories.computeIfAbsent(bot.level().dimension(), key -> new Memory(key != Level.OVERWORLD));
+        return memories.computeIfAbsent(bot.level().dimension(), key -> {
+            Memory memory = new Memory(key != Level.OVERWORLD);
+            if (key == Level.OVERWORLD) landmarks.recall(memory);
+            return memory;
+        });
     }
 
     /** Where to write down what it does. */

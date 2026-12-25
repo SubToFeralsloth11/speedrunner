@@ -12,13 +12,17 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -28,7 +32,7 @@ import java.util.TreeMap;
  */
 final class Trainer {
     private static final int CHUNK_RADIUS = 5;
-    private static final int STUCK_REPORT = 80, BIG_HIT = 4, FIGHT_REPORT = Integer.getInteger("speedrunner.fightReport", 10);
+    private static final int STUCK_REPORT = 80, BIG_HIT = 4, NOTES = 100, FIGHT_REPORT = Integer.getInteger("speedrunner.fightReport", 10);
 
     private final int maxTicks;
     private BotPlayer bot;
@@ -37,6 +41,7 @@ final class Trainer {
 
     private final List<String> blackBox = new ArrayList<>();
     private final Map<Want, Integer> got = new EnumMap<>(Want.class);
+    private final Set<BlockPos> noted = new HashSet<>();
     private boolean falling;
     private float health;
     private Vec3 stood;
@@ -126,6 +131,7 @@ final class Trainer {
             print(String.format("  at %d %d %d, health %.0f, food %d, %s", bot.getBlockX(), bot.getBlockY(), bot.getBlockZ(), bot.getHealth(),
                     bot.getFoodData().getFoodLevel(), bot.brain().doing()));
         }
+        if (ticks % NOTES == 0 || !bot.isAlive() || ticks >= maxTicks) takeNotes();
         if (bot.isAlive() && ticks < maxTicks) return;
         print(bot.isAlive() ? "out of time" : "died: " + bot.brain().death());
         print("inventory " + inventory());
@@ -133,6 +139,15 @@ final class Trainer {
         for (Map.Entry<String, Integer> entry : bot.brain().milestones().entrySet()) print("milestone " + entry.getKey() + " " + clock(entry.getValue()));
         bot = null;
         server.halt(false);
+    }
+
+    /** What it saw in the Overworld, for training/learn.py to teach the next runs in this world. */
+    private void takeNotes() {
+        if (bot.level().dimension() != Level.OVERWORLD) return;
+        bot.memory().worthTelling().forEach((pos, block) -> {
+            if (noted.add(pos)) System.out.println("[saw] " + (Want.RAW_IRON.source.test(block) ? "iron" : Want.COAL.source.test(block) ? "coal" : block == Blocks.GRAVEL ? "gravel" : block == Blocks.LAVA ? "lava" : "water")
+                    + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        });
     }
 
     /** Prints what happened just before it fell far or landed in lava. */

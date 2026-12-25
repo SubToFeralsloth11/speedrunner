@@ -4,6 +4,7 @@ import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectMap;
 import it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
@@ -36,6 +37,7 @@ public final class Memory {
     /** 8 KB each. Beyond this the farthest places are forgotten, except their landmarks. */
     private static final int MAX_SECTIONS = 4096;
     private static final int FORGET_AT_ONCE = 512;
+    private static final int LAKE_DEPTH = 14;
     private static final int MAX_LANDMARKS = 20_000;
 
     /** Something that moves, where it was last seen. */
@@ -53,6 +55,8 @@ public final class Memory {
     private final Long2LongOpenHashMap water = new Long2LongOpenHashMap();
     /** One block of a fortress per section. */
     private final Long2LongOpenHashMap fortress = new Long2LongOpenHashMap();
+    /** What it only knows from earlier runs, or did at first. */
+    private final LongOpenHashSet expected = new LongOpenHashSet();
     private Vec3 curiosity;
     /** Whether falling off something here is usually the end. */
     private final boolean perilous;
@@ -188,7 +192,7 @@ public final class Memory {
         for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
             if (entry.getValue() != Blocks.LAVA || skip.test(entry.getLongKey())) continue;
             BlockPos pos = BlockPos.of(entry.getLongKey());
-            if (kind(pos.getX(), pos.getY() + 1, pos.getZ()) != Cells.OPEN) continue;
+            if (!isOpenOrExpected(pos)) continue;
             if (best == null || pos.distSqr(from) < best.distSqr(from)) best = pos;
         }
         return best;
@@ -222,10 +226,45 @@ public final class Memory {
         BlockPos best = null;
         for (long key : water.values()) {
             BlockPos pos = BlockPos.of(key);
-            if (kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.WATER || kind(pos.getX(), pos.getY() + 1, pos.getZ()) != Cells.OPEN) continue;
+            byte kind = kind(pos.getX(), pos.getY(), pos.getZ());
+            if (kind != Cells.WATER && (kind != Cells.UNKNOWN || !expected.contains(key)) || !isOpenOrExpected(pos)) continue;
             if (best == null || pos.distSqr(from) < best.distSqr(from)) best = pos;
         }
         return best;
+    }
+
+    /** Not far below a lake or river, whose bottom it may not have seen. */
+    boolean isUnderWater(int x, int y, int z) {
+        long key = SectionPos.asLong(x >> 3, 0, z >> 3);
+        if (!water.containsKey(key)) return false;
+        int above = BlockPos.getY(water.get(key)) - y;
+        return above > 0 && above < LAKE_DEPTH;
+    }
+
+    /** Something it saw in an earlier run of this world. */
+    void expect(BlockPos pos, Block block) {
+        expected.add(pos.asLong());
+        if (block == Blocks.WATER) water.put(SectionPos.asLong(pos.getX() >> 3, 0, pos.getZ() >> 3), pos.asLong());
+        else landmarks.put(pos.asLong(), block);
+    }
+
+    private boolean isOpenOrExpected(BlockPos pos) {
+        byte above = kind(pos.getX(), pos.getY() + 1, pos.getZ());
+        return above == Cells.OPEN || above == Cells.UNKNOWN && expected.contains(pos.asLong());
+    }
+
+    /** Everything worth knowing in the next run: ores and gravel, water, and lava that lies open. */
+    Map<BlockPos, Block> worthTelling() {
+        Map<BlockPos, Block> result = new HashMap<>();
+        for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
+            Block block = entry.getValue();
+            BlockPos pos = BlockPos.of(entry.getLongKey());
+            if (expected.contains(entry.getLongKey())) continue;
+            if (Want.RAW_IRON.source.test(block) || Want.COAL.source.test(block) || block == Blocks.GRAVEL && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN
+                    || block == Blocks.LAVA && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN) result.put(pos, block);
+        }
+        for (long pos : water.values()) if (!expected.contains(pos)) result.put(BlockPos.of(pos), Blocks.WATER);
+        return result;
     }
 
     void forgetWater(BlockPos pos) {
