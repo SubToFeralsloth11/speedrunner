@@ -50,6 +50,7 @@ final class Strategy {
     Activity next() {
         Memory memory = brain.memory();
         if (brain.bot.level().dimension() == Level.NETHER) return inNether();
+        if (brain.bot.level().dimension() == Level.END) return new DragonFight(brain);
         if (hasAllForEyes()) return towardsEnd();
         if (brain.portal() != null) return towardsNether();
         Activity pickUp = pickUp(memory);
@@ -399,7 +400,7 @@ final class Strategy {
         return portal != null && brain.failures() < 3 ? new Stronghold.GoBack(brain, portal) : new Activities.Explore(brain, null, brain.failures() > 0);
     }
 
-    private boolean hasAllForEyes() {
+    boolean hasAllForEyes() {
         int powder = brain.count(Want.BLAZE_ROD) * 2 + brain.count(Want.BLAZE_POWDER);
         return brain.count(Want.ENDER_EYE) > 0 || brain.count(Want.ENDER_PEARL) >= pearls() && powder >= pearls() || brain.reached("End portal found");
     }

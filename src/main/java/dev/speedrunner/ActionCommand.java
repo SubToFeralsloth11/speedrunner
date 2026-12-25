@@ -42,7 +42,7 @@ final class ActionCommand {
     static int list(CommandContext<CommandSourceStack> context) {
         MutableComponent text = Component.literal("The speedrunner can do:").withStyle(ChatFormatting.GREEN);
         for (Action action : Action.values()) if (action.works()) name(text, " + ", action, ChatFormatting.GREEN);
-        text.append(Component.literal("\nThe speedrunner can't do yet:").withStyle(ChatFormatting.RED));
+        text.append(Component.literal("\nThe speedrunner can't do reliably yet:").withStyle(ChatFormatting.RED));
         for (Action action : Action.values()) if (!action.works()) name(text, " x ", action, ChatFormatting.RED);
         text.append(Component.literal("\nOpen chat and point at a name to read about it, or use /speedrunner action <name>").withStyle(ChatFormatting.GRAY));
         context.getSource().sendSuccess(() -> text, false);
@@ -63,7 +63,6 @@ final class ActionCommand {
         if (action == null) return fail(source, "There is no action called " + name + ". Use /speedrunner action to see them all");
         boolean cheats = Commands.LEVEL_GAMEMASTERS.check(source.permissions());
         if (action == Action.DRAGON && !cheats) return fail(source, "Cheats need to be on to send the speedrunner to the End");
-        if (action != Action.DRAGON && action.state == Action.State.NOT_BUILT) return fail(source, "The speedrunner can't do " + action.id() + " yet, it is not built");
         BotPlayer bot = Speedrunner.findOrFail(context);
         if (bot == null) return 0;
 
@@ -92,7 +91,9 @@ final class ActionCommand {
                 int pearls = Strategy.KNOWN_PEARLS;
                 yield start(source, brain, action, false, () -> strategy.towardsPearls(pearls), tell);
             }
-            case STRONGHOLD -> start(source, brain, action, false, strategy::towardsEnd, tell);
+            case STRONGHOLD -> !brain.knows(Landmarks.STRONGHOLD) ? fail(source, "The speedrunner can only find the stronghold in worlds he has practised so far")
+                    : !strategy.hasAllForEyes() ? fail(source, "The speedrunner needs eyes of ender, or 6 blaze rods and 11 ender pearls to make them")
+                    : start(source, brain, action, false, strategy::towardsEnd, tell);
             case CLUTCH -> clutch(source, bot, cheats, tell);
             case HUNT -> {
                 int food = brain.foodPoints();
@@ -171,10 +172,11 @@ final class ActionCommand {
     private static int dragon(CommandSourceStack source, BotPlayer bot) {
         if (bot.level().dimension() != Level.END) bot.teleportToEnd();
         Brain brain = bot.brain();
-        // He waits there. Anywhere else, for example after being called back, this is over.
-        brain.order(new Order(Action.DRAGON.id(), false, () -> bot.level().dimension() == Level.END ? new DragonFight(brain) : new Activities.Watch(brain, 20), line -> {}));
-        source.sendSuccess(() -> Component.literal("The speedrunner is in the End now, but he can't fight the dragon yet: that is not built. "
-                + "Use /speedrunner to call him back").withStyle(ChatFormatting.YELLOW), false);
+        // Anywhere else, for example after being called back, this is over.
+        brain.order(new Order(Action.DRAGON.id(), false, () -> bot.level().dimension() == Level.END ? new DragonFight(brain) : null, line -> {}));
+        int beds = brain.count(DragonFight::isBed), snowballs = brain.count(Want.SNOWBALL);
+        source.sendSuccess(() -> Component.literal("The speedrunner is in the End and fights the dragon, with " + beds + " beds and " + snowballs + " snowballs. He loses most of the time"
+                + (beds < 5 || snowballs < 20 ? ", and without about 6 beds and 48 snowballs he has no chance" : "")).withStyle(ChatFormatting.YELLOW), false);
         return 1;
     }
 

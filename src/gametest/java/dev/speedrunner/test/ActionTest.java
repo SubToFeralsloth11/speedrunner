@@ -51,9 +51,9 @@ public class ActionTest implements FabricClientGameTest {
             game.runOnClient(mc -> mc.player.connection.sendCommand("speedrunner action"));
             game.waitTicks(5);
             game.takeScreenshot("actions");
-            check("lists what it can and cannot do", said("can do:") && said("can't do yet:") && said("iron_armor") && said("clutch") && said("dragon"));
-            check("iron armor is under what it cannot do", chat.stream().anyMatch(line -> line.indexOf("x iron_armor") > line.indexOf("can't do yet:")));
-            check("dragon is under what it cannot do", chat.stream().anyMatch(line -> line.indexOf("x dragon") > line.indexOf("can't do yet:") && line.indexOf("+ clutch") < line.indexOf("can't do yet:")));
+            check("lists what it can and cannot do", said("can do:") && said("can't do reliably yet:") && said("iron_armor") && said("clutch") && said("dragon"));
+            check("iron armor is under what it cannot do", chat.stream().anyMatch(line -> line.indexOf("x iron_armor") > line.indexOf("can't do reliably yet:")));
+            check("dragon is under what it cannot do", chat.stream().anyMatch(line -> line.indexOf("x dragon") > line.indexOf("can't do reliably yet:") && line.indexOf("+ clutch") < line.indexOf("can't do reliably yet:")));
             List<String> names = world.getServer().computeOnServer(s -> {
                 var dispatcher = s.getCommands().getDispatcher();
                 return dispatcher.getCompletionSuggestions(dispatcher.parse("speedrunner action ", s.createCommandSourceStack())).join().getList()
@@ -64,7 +64,7 @@ public class ActionTest implements FabricClientGameTest {
             ask("nonsense");
             check("unknown action", said("no action called nonsense"));
             ask("stronghold");
-            check("not built says so", said("can't do stronghold yet") && !said("starts"));
+            check("stronghold needs a world he knows", said("only find the stronghold in worlds he has practised") && !said("starts"));
             ask("dragon");
             check("the End needs cheats", said("Cheats need to be on") && bot(b -> b.level().dimension() == Level.OVERWORLD));
             ask("clutch");
@@ -146,7 +146,7 @@ public class ActionTest implements FabricClientGameTest {
             check("clutched from the sky, unhurt", bot(b -> b.getHealth() == 20));
             ask("dragon");
             game.waitTicks(100);
-            check("goes to the End and says the fight is not built", said("in the End now, but he can't fight the dragon yet")
+            check("goes to the End and says what he needs", said("fights the dragon, with 0 beds") && said("he has no chance")
                     && bot(b -> b.level().dimension() == Level.END && b.isAlive() && b.getY() > 40));
             ask(null);
             game.waitTicks(20);

@@ -430,28 +430,6 @@ final class Activities {
         }
     }
 
-    /** Stays where it is. Danger is still dealt with. */
-    static final class Stay extends Activity {
-        Stay(Brain brain) {
-            super(brain);
-        }
-
-        @Override
-        int limit() {
-            return Integer.MAX_VALUE;
-        }
-
-        @Override
-        State tick() {
-            return State.BUSY;
-        }
-
-        @Override
-        public String toString() {
-            return "stay";
-        }
-    }
-
     /** Builds a pillar and steps off it. The landing itself is a reflex, which any long fall sets off. */
     static final class Clutch extends Activity {
         static final int HEIGHT = 12, BLOCKS = HEIGHT + 2;

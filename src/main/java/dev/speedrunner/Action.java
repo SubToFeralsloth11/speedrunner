@@ -19,19 +19,18 @@ enum Action {
     EAT(State.WORKS, "eats, if he has food and is hungry"),
     FIGHT(State.WORKS, "fights the nearest monster he has seen"),
     EXPLORE(State.WORKS, "looks for new places"),
-    RUN(State.WORKS, "goes back to his own run, up to the Nether so far"),
+    RUN(State.WORKS, "goes back to his own run, up to the ender pearls so far"),
 
     NETHER_PORTAL(State.UNRELIABLE, "casts a Nether portal from lava and water, and goes in. It works with lava nearby, but finding lava can take him very long. He can try"),
     BLAZE_RODS(State.UNRELIABLE, "kills blazes in a Nether fortress for 7 rods. He finds fortresses and beats blazes, but dies before he has enough. He can try"),
-    ENDER_PEARLS(State.UNRELIABLE, "hunts endermen for 11 ender pearls. He beats them, but has not collected enough by himself yet. He can try"),
-    STRONGHOLD(State.UNRELIABLE, "goes to the stronghold with his eyes of ender and opens the End portal. So far only in the world he practises in"),
-    DRAGON(State.NOT_BUILT, "the End dragon fight. He can go to the End if cheats are on, but he can't fight the dragon yet");
+    ENDER_PEARLS(State.UNRELIABLE, "hunts endermen for 11 ender pearls from under a small roof. The most he got is 9. He can try"),
+    STRONGHOLD(State.UNRELIABLE, "opens the End portal. It works in the world he practises in, if he has blaze rods and ender pearls or eyes of ender. In other worlds he can't find the stronghold yet"),
+    DRAGON(State.UNRELIABLE, "goes to the End, if cheats are on, and fights the dragon. Give him about 6 beds, 48 snowballs, food, cobblestone and iron armor first, and best a carved pumpkin to wear. He wins about 1 in 15 fights");
 
     enum State {
         WORKS,
-        /** Built, but it did not work out in a normal world yet. The bot tries, with a warning. */
-        UNRELIABLE,
-        NOT_BUILT
+        /** Built, but it does not work out most of the time or in every world yet. The bot tries, with a warning. */
+        UNRELIABLE
     }
 
     final State state;
