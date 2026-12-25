@@ -69,7 +69,7 @@ final class Brain {
     private static final int UNDERGROUND = 8, WET_TICKS = 50, PLUGGING_TICKS = 400;
     /** Below the first it goes home through the portal, when that is close enough, and above the last it changes its mind. */
     private static final float GO_HOME = 16, READY_AGAIN = 19;
-    private static final int HOME_RANGE = 70, BACK_TO_PIT = 12, INTO_PIT = 12;
+    private static final int HOME_RANGE = 70, BACK_TO_PIT = 12, INTO_PIT = 14;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
     final BotPlayer bot;
@@ -307,12 +307,17 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
 
-    /** The bottom of the hole it hunts blazes from, or null. */
+    /** On its way into the hole it does not stop for them: out there more keep coming. */
+    private boolean blockVolley(Memory memory) {
+        return !(activity instanceof Pit) && volleys.block(memory);
+    }
+
+    /** The bottom of the hole it heals in between two fights with blazes, or null. */
     BlockPos pit() {
         return pit;
     }
