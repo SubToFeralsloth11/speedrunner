@@ -9,6 +9,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -60,6 +61,7 @@ final class Brain {
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     /** Degrees to stay away from the eyes of an enderman, on top of what it notices. */
     private static final double PAST_EYES = 4;
+    private static final int CALM_AGAIN = 120;
     /** How long closing one hole may take. */
     private static final int PLUG_TICKS = 40;
     /** How close to a landmark counts as there. */
@@ -115,6 +117,8 @@ final class Brain {
     private BlockPos plugging;
     private int pluggingSince;
     private Shelter shelter;
+    /** Where it poured water against endermen. */
+    private BlockPos moat;
     private int huntingPlace;
     private boolean atHuntingPlace;
     /** Where it came out in the Nether. */
@@ -304,7 +308,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !standInWater(memory) && !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -812,6 +816,39 @@ final class Brain {
         hands.place(landing, Hands::isSpare, memory);
         hands.lookAt(face.subtract(0, bot.getDeltaMovement().y * 2, 0), 3);
         walker.legs.stepOff(Vec3.atBottomCenterOf(landing).subtract(drift).multiply(1, 0, 1).normalize());
+        return true;
+    }
+
+    /** Endermen cannot touch water, so with some at its feet they leave it alone. */
+    private boolean standInWater(Memory memory) {
+        if (bot.level().dimension() == Level.NETHER) return false;
+        boolean attacked = bot.getLastHurtByMob() instanceof EnderMan enderman && enderman.isAlive() && bot.tickCount - bot.getLastHurtByMobTimestamp() < (moat == null ? 40 : CALM_AGAIN);
+        if (moat == null) {
+            if (!attacked || !bot.onGround() || count(Want.WATER_BUCKET) == 0) return false;
+            BlockPos feet = bot.blockPosition();
+            walker.legs.stay(bot.position());
+            if (hands.pour(feet.below(), Direction.UP, Want.WATER_BUCKET.matches) == Hands.Result.FAILED) return false;
+            if (bot.level().getFluidState(feet).isSource()) {
+                moat = feet;
+                note("  water against endermen");
+            }
+            return true;
+        }
+        boolean poisoned = !bot.level().getEntitiesOfClass(AreaEffectCloud.class, bot.getBoundingBox().inflate(0.5)).isEmpty();
+        if (poisoned || !bot.level().getFluidState(moat).isSource() || !moat.closerThan(bot.blockPosition(), 3)) {
+            moat = null;
+            return false;
+        }
+        walker.legs.stay(Vec3.atBottomCenterOf(moat));
+        var food = bestFood();
+        if (attacked) {
+            if (food != null && bot.getFoodData().needsFood()) {
+                hands.select(stack -> stack == food);
+                hands.holdUse();
+            }
+            return true;
+        }
+        if (hands.scoop(moat) != Hands.Result.WORKING) moat = null;
         return true;
     }
 

@@ -15,7 +15,7 @@ import java.util.UUID;
 final class Crystals {
     private static final double SPEED = 1.5, GRAVITY = 0.03, DRAG = 0.99, EDGE = 4.5, OFF = 1.2;
     private static final int[] DISTANCES = {18, 14, 22, 26, 11};
-    private static final int HIGHEST = 26, PAUSE = 6, MOST_THROWS = 14, GIVE_UP = 900;
+    private static final int HIGHEST = 26, PAUSE = 6, /** Then it waits to see whether one of the two hits. */ IN_THE_AIR = 54, MOST_THROWS = 10, GIVE_UP = 900;
 
     private final Brain brain;
     private final Map<UUID, Integer> thrown = new HashMap<>();
@@ -93,7 +93,7 @@ final class Crystals {
         double yaw = Math.toDegrees(Math.atan2(-way.x, way.z));
         brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation((float) -pitch, (float) yaw).scale(10)), 0.4);
         boolean aimed = Math.abs(Mth.wrapDegrees(brain.bot.getYRot() - yaw)) < OFF && Math.abs(brain.bot.getXRot() + pitch) < OFF;
-        if (aimed && brain.bot.tickCount - last >= PAUSE) {
+        if (aimed && brain.bot.tickCount - last >= (thrown.getOrDefault(target.getUUID(), 0) % 2 == 0 ? IN_THE_AIR : PAUSE)) {
             brain.hands.use();
             last = brain.bot.tickCount;
             thrown.merge(target.getUUID(), 1, Integer::sum);
