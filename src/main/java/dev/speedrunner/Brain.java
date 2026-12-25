@@ -1015,6 +1015,11 @@ final class Brain {
         return close;
     }
 
+    /** One it went back to and still could not empty, or null. */
+    BlockPos furnaceToBreak(double range) {
+        return furnaces.entrySet().stream().filter(entry -> entry.getValue() > 0 && entry.getKey().closerThan(bot.blockPosition(), range)).map(Map.Entry::getKey).findFirst().orElse(null);
+    }
+
     /** Whether this is the first time that it did not get this. */
     boolean missed(UUID item) {
         return missed.add(item);

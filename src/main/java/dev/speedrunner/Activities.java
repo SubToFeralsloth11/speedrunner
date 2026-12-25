@@ -104,6 +104,8 @@ final class Activities {
         State tick() {
             Memory.Sighting now = brain.memory().creatures().get(item.id());
             if (now == null) return State.DONE;
+            // It often has it before it could see it go, and would wait for something that is in its pocket.
+            if (now.pos().distanceTo(brain.bot.position()) < 2 && brain.bot.level().getEntity(item.id()) == null) return State.DONE;
             return switch (brain.walker.go(new Goals.Near(BlockPos.containing(now.pos()), 1.1), true, brain.memory())) {
                 case MOVING -> State.BUSY;
                 case BLOCKED -> State.FAILED;
@@ -125,6 +127,8 @@ final class Activities {
 
         @Override
         void failed() {
+            Entity there = brain.bot.level().getEntity(item.id());
+            brain.note("  not picked up: " + (there == null ? "it is gone" : "it lies at " + there.position() + ", " + there.distanceTo(brain.bot) + " away, free slot " + brain.bot.getInventory().getFreeSlot()));
             // Something worth having gets a second try, from where it stands then.
             if (Hands.isSpare(item.item()) || !brain.missed(item.id())) brain.ignore(item.id());
         }
@@ -886,6 +890,47 @@ final class Activities {
         @Override
         public String toString() {
             return "craft " + result + (times > 1 ? " x" + times : "");
+        }
+    }
+
+    /** Breaks a furnace that it cannot open because something is in front of it. Everything in it drops out. */
+    static final class BreakFurnace extends Activity {
+        private final BlockPos furnace;
+        private boolean closer;
+
+        BreakFurnace(Brain brain, BlockPos furnace) {
+            super(brain);
+            this.furnace = furnace;
+        }
+
+        @Override
+        int limit() {
+            return 600;
+        }
+
+        @Override
+        State tick() {
+            if (brain.bot.blockPosition().closerThan(furnace, 5) && !brain.bot.level().getBlockState(furnace).is(Blocks.FURNACE)) {
+                brain.emptied(furnace);
+                return State.DONE;
+            }
+            Walker.Result there = brain.walker.go(closer ? new Goals.At(furnace) : new Goals.Reach(furnace), true, brain.memory());
+            if (there == Walker.Result.BLOCKED) return State.FAILED;
+            if (there == Walker.Result.ARRIVED && brain.hands.dig(furnace, brain.memory()) == Hands.Result.FAILED) {
+                if (closer) return State.FAILED;
+                closer = true; // what is in front of it goes first
+            }
+            return State.BUSY;
+        }
+
+        @Override
+        void failed() {
+            brain.emptied(furnace); // it cannot be had
+        }
+
+        @Override
+        public String toString() {
+            return "break the furnace at " + furnace.toShortString();
         }
     }
 

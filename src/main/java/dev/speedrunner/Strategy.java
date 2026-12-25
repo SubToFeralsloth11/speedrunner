@@ -104,6 +104,8 @@ final class Strategy {
             if (village != null) return village;
         }
         // What it put in a furnace and had to leave there is closer than new ore.
+        BlockPos stuck = brain.furnaceToBreak(LEFT_BEHIND);
+        if (stuck != null) return new Activities.BreakFurnace(brain, stuck);
         List<BlockPos> left = brain.furnacesToEmpty(LEFT_BEHIND);
         if (!left.isEmpty()) return Activities.Smelt.again(brain, left);
         int ironNeeded = ironNeeded(), iron = brain.count(Want.IRON), raw = brain.count(Want.RAW_IRON);
