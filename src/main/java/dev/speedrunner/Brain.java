@@ -106,6 +106,7 @@ final class Brain {
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
     private boolean inLava, goingHome;
+    private Burrow burrow;
     /** Where it came out in the Nether. */
     private BlockPos portalThere;
     private Vec3 wetSpot;
@@ -271,9 +272,22 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
+    }
+
+    /** The last one it dug, or null. */
+    Burrow burrow() {
+        return burrow;
+    }
+
+    void burrow(Burrow burrow) {
+        this.burrow = burrow;
+    }
+
+    private boolean holdsPlace() {
+        return activity instanceof Burrow burrow && burrow.holds();
     }
 
     /** Somewhere new: stop and look around first. */

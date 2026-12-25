@@ -21,7 +21,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
@@ -335,8 +335,15 @@ final class Strategy {
         Memory memory = brain.memory();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
-        Activity enderman = brain.bot.getHealth() > HURT ? hunt(memory, EntityTypes.ENDERMAN, 48) : null;
-        return enderman != null ? enderman : new Activities.Explore(brain, null, brain.failures() > 0);
+        long close = memory.creatures().values().stream().filter(sighting -> sighting.type() == EntityTypes.ENDERMAN && sighting.pos().distanceTo(brain.bot.position()) < ENDERMEN_RANGE
+                && brain.bot.level().getGameTime() - sighting.tick() < SEEN_LATELY).count();
+        if (close > 0 || brain.burrow() != null && brain.burrow().isGood()) {
+            Burrow burrow = Burrow.near(brain);
+            if (burrow != null) return burrow;
+            brain.note("  sees " + close + " endermen, but there is no place for a burrow");
+        }
+        // On to flat ground, or to where there are any.
+        return new Activities.Explore(brain, null, brain.failures() > 0);
     }
 
     private Activity hunt(Memory memory, EntityType<?> type, double range) {
