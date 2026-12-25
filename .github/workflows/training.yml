@@ -100,7 +100,7 @@ jobs:
             else
               timeout -s KILL 1500 ./train.sh "$seed" "$TICKS" "$ACTION" "$START" > all.txt 2>&1 || true
             fi
-            grep -E '\[run|error:|Exception|at .*dev\.speedrunner|BUILD' all.txt | sed -E 's/.*STDOUT\]: //' | cut -c1-900 > "logs/${run%%:*}_$seed.log" || true
+            grep -E '\[(run|saw)|error:|Exception|at .*dev\.speedrunner|BUILD' all.txt | sed -E 's/.*STDOUT\]: //' | cut -c1-900 > "logs/${run%%:*}_$seed.log" || true
             tail -3 "logs/${run%%:*}_$seed.log"
           done
       - uses: actions/upload-artifact@v4
