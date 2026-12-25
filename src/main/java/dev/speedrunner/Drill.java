@@ -113,7 +113,8 @@ final class Drill {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
             return;
         }
-        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "").replace("off", "").replace("snow", "").replace("mixed", "");
+        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "").replace("off", "").replace("snow", "").replace("mixed", "").replace("roof", "");
+        boolean roof = fights[fight].startsWith("roof");
         run(fights[fight].contains("snow") ? "item replace entity Speedrunner hotbar.5 with snowball 16" : "clear Speedrunner snowball",
                 fights[fight].contains("snow") ? "item replace entity Speedrunner hotbar.6 with snowball 16" : "clear Speedrunner snowball");
         boolean off = fights[fight].startsWith("off");
@@ -139,7 +140,14 @@ final class Drill {
             for (int i = 0; i < 2; i++) run("summon blaze " + (i * 6 - 2) + ".5 203 10.5 {Tags:[\"foe\"],PersistenceRequired:1b}");
         }
         // An enderman does not start it, so the bot has to.
-        if (name.equals("enderman")) {
+        if (roof) {
+            run("fill -12 201 -12 12 208 12 air", "fill -16 200 -16 16 200 16 nether_bricks", "tp Speedrunner 0.5 201 0.5 0 0");
+            bot.brain().shelter(null);
+            bot.brain().order(new Order("drill", false, () -> {
+                Shelter shelter = Shelter.near(bot.brain());
+                return shelter != null ? shelter : new Activities.Watch(bot.brain(), 20);
+            }, line -> {}));
+        } else if (name.equals("enderman")) {
             level.getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe")).stream().findFirst().ifPresent(foe -> {
                 bot.memory().remember(foe, level.getGameTime());
                 Memory.Sighting sighting = bot.memory().creatures().get(foe.getUUID());

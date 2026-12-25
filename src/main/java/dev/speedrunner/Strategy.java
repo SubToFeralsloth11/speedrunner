@@ -21,7 +21,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, CLOSE_TO_PLACE = 60, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
@@ -344,10 +344,12 @@ final class Strategy {
             boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), CLOSE_TO_PLACE);
             return near ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, brain.failures() > 0);
         }
-        if (close > 0 || there && brain.burrow() == null || brain.burrow() != null && brain.burrow().isGood()) {
-            Burrow burrow = Burrow.near(brain);
-            if (burrow != null) return burrow;
-            brain.note("  sees " + close + " endermen, but there is no place for a burrow");
+        if (close > 0 || there && brain.shelter() == null || brain.shelter() != null && brain.shelter().isGood()) {
+            Activity blocks = obtain(Want.COBBLE, Math.min(Shelter.BLOCKS, brain.count(Want.COBBLE) + Shelter.BLOCKS - brain.hands.spareBlocks()));
+            if (brain.hands.spareBlocks() < Shelter.BLOCKS && blocks != null) return blocks;
+            Shelter shelter = Shelter.near(brain);
+            if (shelter != null) return shelter;
+            brain.note("  sees " + close + " endermen, but there is no place for a roof");
         }
         // On to flat ground, or to where there are any.
         return new Activities.Explore(brain, null, brain.failures() > 0);
@@ -523,10 +525,15 @@ final class Strategy {
                 .map(sighting -> (Activity) new Activities.Hunt(brain, sighting)).orElse(null);
     }
 
+    boolean seesPearl() {
+        return brain.memory().creatures().values().stream().anyMatch(sighting -> Want.ENDER_PEARL.matches.test(sighting.item()) && !brain.isIgnored(sighting.id())
+                && sighting.pos().distanceTo(brain.bot.position()) < PEARL_RANGE);
+    }
+
     private Activity pickUp(Memory memory) {
         return memory.creatures().values().stream()
                 .filter(sighting -> !sighting.item().isEmpty() && !brain.isIgnored(sighting.id()) && isUseful(sighting.item()))
-                .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < (Want.BLAZE_ROD.matches.test(sighting.item()) ? 24 : 9))
+                .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < (Want.BLAZE_ROD.matches.test(sighting.item()) ? 24 : Want.ENDER_PEARL.matches.test(sighting.item()) ? PEARL_RANGE : 9))
                 .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position())))
                 .map(sighting -> (Activity) new Activities.PickUp(brain, sighting)).orElse(null);
     }

@@ -1,0 +1,216 @@
+package dev.speedrunner;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Hunts endermen from under a roof of three by three blocks, two blocks high. They are almost three blocks tall, so they do not fit
+ * under it and cannot reach the middle from outside, but from there it can hit their legs. It makes them angry by looking at them.
+ */
+final class Shelter extends Activity {
+    /** The post the roof hangs on is at the first of these. Every other piece is put next to one before it, from right below it, going round. */
+    private static final int[][] ROOF = {{1, 0}, {0, 0}, {0, 1}, {1, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
+    static final int BLOCKS = 14;
+    private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, USES = 5, HEIGHT = 2;
+    private static final double SEEN_FROM = 52;
+    private static final int AT_ONCE = 3, BUILDING = 1200, NOBODY = 1600;
+    private static final float HEALED = 17;
+
+    private final BlockPos middle;
+    private int uses, since, lastSeen;
+    private boolean built;
+
+    private Shelter(Brain brain, BlockPos middle) {
+        super(brain);
+        this.middle = middle;
+    }
+
+    /** The best place close by, or the last one while that is still good. Null when there is none. */
+    static Shelter near(Brain brain) {
+        Shelter last = brain.shelter();
+        if (last != null && last.isGood()) {
+            Shelter again = new Shelter(brain, last.middle);
+            again.uses = last.uses;
+            brain.shelter(again);
+            return again;
+        }
+        Memory memory = brain.memory();
+        BlockPos feet = brain.bot.blockPosition(), best = null;
+        double bestCost = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.withinManhattan(feet, SEARCH, 6, SEARCH)) {
+            double cost = pos.distManhattan(feet) * 0.4;
+            if (cost >= bestCost || brain.isSkipped(pos.asLong())) continue;
+            int fixes = fixes(memory, pos);
+            if (fixes > MOST_FIXES || cost + fixes >= bestCost) continue;
+            bestCost = cost + fixes;
+            best = pos.immutable();
+        }
+        if (best == null) return null;
+        Shelter shelter = new Shelter(brain, best);
+        brain.shelter(shelter);
+        return shelter;
+    }
+
+    boolean isGood() {
+        return uses < USES && middle.closerThan(brain.bot.blockPosition(), REUSE);
+    }
+
+    /** How much has to be dug or filled to have room there. */
+    private static int fixes(Memory memory, BlockPos middle) {
+        int fixes = 0;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int y = -1; y <= HEIGHT; y++) {
+                    byte kind = memory.kind(middle.getX() + dx, middle.getY() + y, middle.getZ() + dz);
+                    if (kind == Cells.DANGER || kind == Cells.WATER) return Integer.MAX_VALUE;
+                    boolean right = kind == (y < 0 ? Cells.SOLID : Cells.OPEN);
+                    if (dx == 0 && dz == 0 && y <= 0 && !right) return Integer.MAX_VALUE;
+                    if (!right && ++fixes > MOST_FIXES) return fixes;
+                }
+            }
+        }
+        // Not right at a drop: they knock it back a little on the way.
+        for (int[] far : new int[][] {{3, 0}, {-3, 0}, {0, 3}, {0, -3}}) {
+            boolean ground = false;
+            for (int down = -2; down <= 3; down++) ground |= memory.kind(middle.getX() + far[0], middle.getY() - down, middle.getZ() + far[1]) == Cells.SOLID;
+            if (!ground) fixes += 2;
+        }
+        return fixes;
+    }
+
+    /** Whether it stays where it is, whatever comes close. */
+    boolean holds() {
+        return built;
+    }
+
+    @Override
+    int limit() {
+        return 24000;
+    }
+
+    @Override
+    State tick() {
+        if (built) return hunt();
+        if (ticks() > BUILDING) return State.FAILED;
+        State state = build();
+        if (state != State.DONE) return state;
+        built = true;
+        since = lastSeen = ticks();
+        brain.note("  under its roof");
+        return State.BUSY;
+    }
+
+    private boolean isFull(BlockPos pos) {
+        return !brain.bot.level().getBlockState(pos).getCollisionShape(brain.bot.level(), pos).isEmpty();
+    }
+
+    private State build() {
+        Memory memory = brain.memory();
+        // First it has to have walked there and seen the place.
+        if (brain.bot.position().distanceTo(Vec3.atBottomCenterOf(middle)) > 4) return go(middle, memory);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                boolean post = dx == ROOF[0][0] && dz == ROOF[0][1];
+                for (int y = -1; y < HEIGHT; y++) {
+                    BlockPos pos = middle.offset(dx, y, dz);
+                    if (y < 0 && !isFull(pos)) return at(middle, memory) ? of(brain.hands.place(pos, Hands::isSpare, memory)) : State.BUSY;
+                    if (y >= 0 && !post && isFull(pos)) return at(middle, memory) ? of(brain.hands.dig(pos, memory)) : State.BUSY;
+                }
+            }
+        }
+        for (int i = 0; i < ROOF.length; i++) {
+            BlockPos roof = middle.offset(ROOF[i][0], HEIGHT, ROOF[i][1]);
+            if (isFull(roof)) continue;
+            if (i > 0) return at(roof.below(HEIGHT), memory) ? of(brain.hands.place(roof, Hands::isSpare, memory)) : State.BUSY;
+            // In the middle of a jump it is still there.
+            boolean jumping = !brain.bot.onGround() && brain.bot.position().distanceTo(Vec3.atBottomCenterOf(middle)) < 1.6;
+            if (!jumping && !at(middle, memory)) return State.BUSY;
+            if (jumping) brain.walker.legs.stay(Vec3.atBottomCenterOf(middle));
+            for (int y = 0; y < HEIGHT; y++) if (!isFull(roof.below(HEIGHT - y))) return of(brain.hands.place(roof.below(HEIGHT - y), Hands::isSpare, memory));
+            // On top of the post it can only put something while it jumps.
+            brain.walker.legs.jump();
+            brain.hands.select(Hands::isSpare);
+            brain.hands.lookAt(Vec3.atBottomCenterOf(roof).add(-0.2 * ROOF[0][0], 0, 0), 3);
+            return brain.bot.getEyeY() > roof.getY() + 0.25 ? of(brain.hands.place(roof, Hands::isSpare, memory)) : State.BUSY;
+        }
+        return at(middle, memory) ? State.DONE : State.BUSY;
+    }
+
+    private static State of(Hands.Result result) {
+        return result == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+    }
+
+    private State go(BlockPos place, Memory memory) {
+        return brain.walker.go(new Goals.At(place), true, memory) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+    }
+
+    /** Steps over to there. Says whether it is there. */
+    private boolean at(BlockPos place, Memory memory) {
+        Vec3 spot = Vec3.atBottomCenterOf(place), way = spot.subtract(brain.bot.position()).multiply(1, 0, 1);
+        if (way.length() < 0.22 && brain.bot.onGround()) {
+            brain.walker.legs.stay(spot);
+            return true;
+        }
+        // Not across a corner, where the post may be.
+        if (Math.abs(way.x) > 0.5 && Math.abs(way.z) > 0.5) spot = spot.add(0, 0, -way.z);
+        if (way.length() < 2.9 && Math.abs(spot.y - brain.bot.getY()) < 0.6) brain.walker.legs.stay(spot);
+        else go(place, memory);
+        return false;
+    }
+
+    /** Its eyes are hidden by the roof when it stands right next to it. */
+    private boolean seesLegs(EnderMan enderman) {
+        return brain.bot.level().clip(new ClipContext(brain.bot.getEyePosition(), enderman.position().add(0, 1, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, brain.bot)).getType() == HitResult.Type.MISS;
+    }
+
+    private State hunt() {
+        Memory memory = brain.memory();
+        boolean there = at(middle, memory);
+        EnderMan close = null, next = null;
+        int angry = 0;
+        for (EnderMan enderman : brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(4), EnderMan::isAlive)) {
+            if (seesLegs(enderman) && (close == null || enderman.distanceTo(brain.bot) < close.distanceTo(brain.bot))) close = enderman;
+        }
+        for (Memory.Sighting sighting : memory.creatures().values()) {
+            if (sighting.type() != EntityTypes.ENDERMAN || !(brain.bot.level().getEntity(sighting.id()) instanceof EnderMan enderman) || !enderman.isAlive() || enderman.distanceTo(brain.bot) > SEEN_FROM) continue;
+            if (enderman.isCreepy()) angry++;
+            else if (brain.visible(sighting) != null && brain.bot.hasLineOfSight(enderman) && (next == null || enderman.distanceTo(brain.bot) < next.distanceTo(brain.bot))) next = enderman;
+        }
+        if (close != null || next != null || angry > 0) lastSeen = ticks();
+        if (close != null) {
+            brain.hands.select(Want::isWeapon);
+            brain.hands.lookAt(close.position().add(0, 1, 0), 2);
+            brain.fighter.strike(close);
+            return State.BUSY;
+        }
+        var food = brain.bestFood();
+        boolean hurt = brain.bot.getHealth() < HEALED;
+        if (there && food != null && brain.bot.getFoodData().getFoodLevel() < (hurt ? 20 : 15)) {
+            brain.hands.select(stack -> stack == food);
+            brain.hands.holdUse();
+            return State.BUSY;
+        }
+        // What they dropped, once there is nobody around.
+        if (angry == 0 && brain.strategy().seesPearl()) return State.DONE;
+        if (next != null && angry < AT_ONCE && !hurt) brain.hands.lookAt(next.getEyePosition(), 0.2);
+        else brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation(4, (ticks() - since) * 4)), 8);
+        if (ticks() - lastSeen < NOBODY) return State.BUSY;
+        uses++;
+        return State.DONE;
+    }
+
+    @Override
+    void failed() {
+        brain.skipAround(middle);
+        uses = USES;
+    }
+
+    @Override
+    public String toString() {
+        return "hunt endermen from under a roof";
+    }
+}

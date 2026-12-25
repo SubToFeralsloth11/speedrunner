@@ -106,7 +106,7 @@ final class Brain {
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
     private boolean inLava, goingHome;
-    private Burrow burrow;
+    private Shelter shelter;
     /** Where it came out in the Nether. */
     private BlockPos portalThere;
     private Vec3 wetSpot;
@@ -279,17 +279,17 @@ final class Brain {
         walker.legs.tick(memory, hands.wantsToSneak());
     }
 
-    /** The last one it dug, or null. */
-    Burrow burrow() {
-        return burrow;
+    /** The last one it built, or null. */
+    Shelter shelter() {
+        return shelter;
     }
 
-    void burrow(Burrow burrow) {
-        this.burrow = burrow;
+    void shelter(Shelter shelter) {
+        this.shelter = shelter;
     }
 
     private boolean holdsPlace() {
-        return activity instanceof Burrow burrow && burrow.holds();
+        return activity instanceof Shelter shelter && shelter.holds();
     }
 
     /** Somewhere new: stop and look around first. */
