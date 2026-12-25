@@ -19,7 +19,7 @@ final class Shelter extends Activity {
     static final int BLOCKS = 14;
     private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 1200, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60;
     private static final float HEALED = 17;
 
     private final BlockPos middle;

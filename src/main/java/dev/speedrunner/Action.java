@@ -23,7 +23,7 @@ enum Action {
 
     NETHER_PORTAL(State.UNRELIABLE, "casts a Nether portal from lava and water, and goes in. It works with lava nearby, but finding lava can take him very long. He can try"),
     BLAZE_RODS(State.UNRELIABLE, "kills blazes in a Nether fortress for 7 rods. He finds fortresses and beats blazes, but dies before he has enough. He can try"),
-    ENDER_PEARLS(State.UNRELIABLE, "hunts endermen for 4 ender pearls. He beats them, but has not collected enough by himself yet. He can try"),
+    ENDER_PEARLS(State.UNRELIABLE, "hunts endermen for 11 ender pearls. He beats them, but has not collected enough by himself yet. He can try"),
     STRONGHOLD(State.NOT_BUILT, "finding the stronghold and opening the End portal"),
     DRAGON(State.NOT_BUILT, "the End dragon fight. He can go to the End if cheats are on, but he can't fight the dragon yet");
 

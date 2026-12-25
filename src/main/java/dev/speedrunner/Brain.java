@@ -16,6 +16,7 @@ import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -57,6 +58,8 @@ final class Brain {
     private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12, TURN_ROUND = 7, HEARING = 8, NOTICED_LATELY = 60;
     private static final double CLOSE = 5, ARMS_LENGTH = 4;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
+    /** Degrees to stay away from the eyes of an enderman, on top of what it notices. */
+    private static final double PAST_EYES = 4;
     /** How long closing one hole may take. */
     private static final int PLUG_TICKS = 40;
     /** How close to a landmark counts as there. */
@@ -936,25 +939,39 @@ final class Brain {
 
     // Looking
 
+    /** Turns that way, but past the eyes of any enderman, unless it wants to fight one. */
+    private void turnTo(double yaw, double pitch, double slack) {
+        if (!holdsPlace()) {
+            for (Memory.Sighting sighting : memory().creatures().values()) {
+                if (sighting.type() != EntityTypes.ENDERMAN || !(visible(sighting) instanceof EnderMan enderman) || enderman.isCreepy()) continue;
+                Vec3 eyes = enderman.getEyePosition();
+                double safe = Math.toDegrees(Math.acos(1 - 0.025 / Math.max(1, eyes.distanceTo(bot.getEyePosition())))) + PAST_EYES;
+                double across = Mth.wrapDegrees(yaw - yawTo(eyes)) * Math.cos(Math.toRadians(pitch));
+                if (Math.hypot(across, pitch - pitchTo(eyes)) < safe) pitch = Math.min(90, pitchTo(eyes) + safe);
+            }
+        }
+        mouse.turn(bot, yaw, pitch, slack);
+    }
+
     private void aim(Memory memory) {
         if (hands.focus() != null) {
-            mouse.turn(bot, yawTo(hands.focus()), pitchTo(hands.focus()), hands.slack());
+            turnTo(yawTo(hands.focus()), pitchTo(hands.focus()), hands.slack());
             return;
         }
         if (bot.tickCount < lookAroundUntil) {
             int left = lookAroundUntil - bot.tickCount;
-            mouse.turn(bot, lookAroundYaw + (left > 32 ? 95 : left > 18 ? 190 : left > 6 ? 280 : 360), 15, 8);
+            turnTo(lookAroundYaw + (left > 32 ? 95 : left > 18 ? 190 : left > 6 ? 280 : 360), 15, 8);
             return;
         }
         Vec3 unknown = walker.unknownPlace();
         if (unknown != null) {
-            mouse.turn(bot, yawTo(unknown), pitchTo(unknown), 3);
+            turnTo(yawTo(unknown), pitchTo(unknown), 3);
             return;
         }
         Vec3 point = walker.legs.lookPoint();
         if (point == null) return;
         if (walker.legs.crossingGap()) {
-            mouse.turn(bot, yawTo(point), 35, 2);
+            turnTo(yawTo(point), 35, 2);
             return;
         }
         chooseGlance(memory);
@@ -962,14 +979,14 @@ final class Brain {
         if (glance != null) {
             double glanceYaw = yawTo(glance);
             // Only as far to the side as it can while still running.
-            mouse.turn(bot, yaw + Mth.clamp(Mth.wrapDegrees(glanceYaw - yaw), -65, 65), Mth.clamp(pitchTo(glance), -40, 45), 6);
+            turnTo(yaw + Mth.clamp(Mth.wrapDegrees(glanceYaw - yaw), -65, 65), Mth.clamp(pitchTo(glance), -40, 45), 6);
             return;
         }
         if (bot.tickCount >= nextPitch) {
             pitch = Mth.clamp(RUN_PITCH + random.nextGaussian() * RUN_PITCH_SPREAD, 5, 50);
             nextPitch = bot.tickCount + 25 + random.nextInt(60);
         }
-        mouse.turn(bot, yaw, pitch, 4 + random.nextInt(4));
+        turnTo(yaw, pitch, 4 + random.nextInt(4));
     }
 
     /** Now and then it looks at something new it noticed, or just to the side. */

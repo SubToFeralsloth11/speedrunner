@@ -4,6 +4,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -21,7 +22,7 @@ final class Fighter {
     private static final double JUMP_DISTANCE = 4.8;
     private static final double KEEP = 2.8;
     private static final float DESPERATE = 9;
-    private static final double UNDER_IT = 2;
+    private static final double UNDER_IT = 2, LEGS = 1.1;
 
     private final Brain brain;
     private final BotPlayer bot;
@@ -60,7 +61,9 @@ final class Fighter {
                 && !Ground.straight(brain.memory(), bot.position(), bot.position().add(away.multiply(1, 0, 1).normalize().scale(away.horizontalDistance() - UNDER_IT)), 0.3, false)) return false;
         hands.select(Want::isWeapon);
         Vec3 middle = box.getCenter();
-        Vec3 aim = new Vec3(middle.x, Mth.clamp(eye.y, box.minY + 0.2, box.maxY - 0.15), middle.z).add(target.getDeltaMovement().multiply(1, 0, 1));
+        // Looked in the eyes from close by, an enderman teleports away.
+        double top = target instanceof EnderMan ? box.minY + LEGS : box.maxY - 0.15;
+        Vec3 aim = new Vec3(middle.x, Mth.clamp(eye.y, box.minY + 0.2, top), middle.z).add(target.getDeltaMovement().multiply(1, 0, 1));
         hands.lookAt(aim, 2.5);
 
         Vec3 way = away.multiply(1, 0, 1).lengthSqr() < 1e-3 ? Vec3.ZERO : away.multiply(1, 0, 1).normalize();

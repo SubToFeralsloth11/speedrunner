@@ -89,7 +89,7 @@ final class ActionCommand {
                 yield start(source, brain, action, false, () -> strategy.towardsRods(rods), tell);
             }
             case ENDER_PEARLS -> {
-                int pearls = brain.count(Want.ENDER_PEARL) + 4;
+                int pearls = Strategy.KNOWN_PEARLS;
                 yield start(source, brain, action, false, () -> strategy.towardsPearls(pearls), tell);
             }
             case CLUTCH -> clutch(source, bot, cheats, tell);
