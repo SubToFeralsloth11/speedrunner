@@ -57,6 +57,8 @@ final class Brain {
     private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12, TURN_ROUND = 7, HEARING = 8, NOTICED_LATELY = 60;
     private static final double CLOSE = 5, ARMS_LENGTH = 4;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
+    /** How long closing one hole may take. */
+    private static final int PLUG_TICKS = 40;
     /** How close to a landmark counts as there. */
     private static final int THERE = 12;
     /** For a flooded tunnel: how deep it has to be, how long it is stuck before it does something, and for how long it tries. */
@@ -106,6 +108,9 @@ final class Brain {
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
     private boolean inLava, goingHome;
+    /** Where it is keeping lava out. */
+    private BlockPos plugging;
+    private int pluggingSince;
     private Shelter shelter;
     private int huntingPlace;
     private boolean atHuntingPlace;
@@ -518,7 +523,18 @@ final class Brain {
             else if (coming && worst == null) worst = pos;
         }
         if (worst == null) return false;
-        if (hands.place(worst, Hands::isSpare, memory) == Hands.Result.FAILED) skip(worst);
+        // Out in the open it comes round the block, and just walking on is better.
+        boolean tunnel = false;
+        for (int up = 2; up <= 4; up++) tunnel |= Route.blocks(memory.kind(feet.getX(), feet.getY() + up, feet.getZ()));
+        if (!tunnel) return false;
+        if (!worst.equals(plugging)) {
+            plugging = worst;
+            pluggingSince = bot.tickCount;
+        }
+        if (bot.tickCount - pluggingSince > PLUG_TICKS || hands.place(worst, Hands::isSpare, memory) == Hands.Result.FAILED) {
+            skip(worst);
+            plugging = null;
+        }
         return true;
     }
 
