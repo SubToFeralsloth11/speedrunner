@@ -1,2 +1,4 @@
-gamemode spectator Speedrunner
-execute in minecraft:the_nether run tp Speedrunner 46 60 19
+execute in minecraft:the_nether run forceload add 40 10 50 25
+execute in minecraft:the_nether run fill 44 68 17 48 73 21 bedrock hollow
+execute in minecraft:the_nether run tp Speedrunner 46.5 69 19.5
+effect give Speedrunner resistance infinite 4 true
