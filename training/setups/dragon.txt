@@ -13,3 +13,5 @@ give Speedrunner yellow_bed 1
 give Speedrunner black_bed 1
 give Speedrunner water_bucket
 give Speedrunner snowball 48
+item replace entity Speedrunner armor.head with carved_pumpkin
+give Speedrunner red_bed 1

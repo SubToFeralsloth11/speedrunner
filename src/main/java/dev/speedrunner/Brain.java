@@ -20,6 +20,7 @@ import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -963,7 +964,8 @@ final class Brain {
 
     /** Turns that way, but past the eyes of every enderman, unless it wants to fight one. */
     private void turnTo(double yaw, double pitch, double slack) {
-        if (!holdsPlace() && !(activity instanceof Activities.Hunt)) {
+        // Behind a carved pumpkin it can look at them.
+        if (!holdsPlace() && !(activity instanceof Activities.Hunt) && !bot.getItemBySlot(EquipmentSlot.HEAD).is(Items.CARVED_PUMPKIN)) {
             List<EnderMan> endermen = bot.level().getEntitiesOfClass(EnderMan.class, bot.getBoundingBox().inflate(64), enderman -> enderman.isAlive() && !enderman.isCreepy() && bot.hasLineOfSight(enderman));
             double best = pitch;
             for (int lower = 0; lower <= 60 && pitch + lower < 88; lower += 4) {
