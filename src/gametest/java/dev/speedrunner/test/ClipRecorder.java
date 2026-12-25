@@ -191,6 +191,14 @@ public class ClipRecorder implements FabricClientGameTest {
             server("time set 0");
             server("execute as @a[name=!Speedrunner] at @s run speedrunner");
             game.waitFor(mc -> bot(mc) != null, 1200);
+            String setup = System.getProperty("speedrunner.practice", "");
+            if (!setup.isEmpty()) { // a part of the run by itself, starting with what he would have by then
+                for (String line : Files.readAllLines(Path.of(setup))) if (!line.isBlank()) server(line);
+                server("execute as @a[name=!Speedrunner] run speedrunner action " + System.getProperty("speedrunner.practiceAction"));
+                server("execute at Speedrunner run tp @a[name=!Speedrunner] ~ ~1 ~");
+                game.waitTicks(40);
+                game.waitFor(mc -> bot(mc) != null, 1200);
+            }
             return filmRun("run" + attempt, Integer.getInteger("speedrunner.most", 30000), follow(4.5, 1.9));
         } catch (IOException | InterruptedException e) {
             throw new AssertionError(e);

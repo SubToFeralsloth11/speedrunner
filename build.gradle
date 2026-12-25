@@ -28,7 +28,8 @@ loom.runs.named('clientGameTest') { vmArgs '-Dspeedrunner.diary=true' }
 // -Pclips=<folder> films the bot for the website, -Pclip=<trees, coast, clutches, flat or portal> only a part
 if (project.hasProperty('clips')) {
     loom.runs.named('clientGameTest') { vmArgs "-Dspeedrunner.clips=${project.clips}", "-Dspeedrunner.clip=${project.findProperty('clip') ?: ''}",
-            "-Dspeedrunner.seed=${project.findProperty('seed') ?: ''}", "-Dspeedrunner.attempts=${project.findProperty('attempts') ?: 1}", "-Dspeedrunner.most=${project.findProperty('most') ?: 30000}", "-Dspeedrunner.diary=true" }
+            "-Dspeedrunner.seed=${project.findProperty('seed') ?: ''}", "-Dspeedrunner.attempts=${project.findProperty('attempts') ?: 1}", "-Dspeedrunner.most=${project.findProperty('most') ?: 30000}", "-Dspeedrunner.diary=true",
+            "-Dspeedrunner.practice=${project.hasProperty('practice') ? project.file('training/setups/' + project.practice + '.txt') : ''}", "-Dspeedrunner.practiceAction=${project.findProperty('practiceAction') ?: ''}" }
 }
 
 // -PplayAs=<name>,<uuid> runs the test as a real account, to check that its skin is copied

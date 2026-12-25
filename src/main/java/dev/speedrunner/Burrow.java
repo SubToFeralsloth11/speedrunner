@@ -24,8 +24,7 @@ import java.util.List;
 final class Burrow extends Activity {
     private static final int LENGTH = 5, DEPTH = 3, SEARCH = 14, REUSE = 26, USES = 30, IN_VAIN = 6;
     private static final double SEEN_FROM = 48;
-    /** How many it takes on at once. */
-    private static final int ENOUGH = 2;
+    private static final float HEALED = 18;
     private static final int LURE_TICKS = 1200, NOBODY_CAME = 700, AFTER_THE_LAST = 60;
 
     private enum Phase { DIG, LURE, WAIT }
@@ -157,7 +156,9 @@ final class Burrow extends Activity {
 
     private State lure() {
         Memory memory = brain.memory();
-        if (angry(memory) >= ENOUGH || angry(memory) > 0 && ticks() - since > LURE_TICKS / 2) {
+        // The first one is here in no time.
+        boolean hit = brain.bot.getLastHurtByMob() instanceof EnderMan && brain.bot.tickCount - brain.bot.getLastHurtByMobTimestamp() < 100;
+        if (angry(memory) > 0 || hit) {
             go(Phase.WAIT);
             lastFight = ticks();
             brain.note("  " + angry(memory) + " angry endermen");
@@ -203,6 +204,15 @@ final class Burrow extends Activity {
             if (closest != null && brain.fighter.strike(closest)) lastFight = ticks();
         }
         if (closest != null) return ticks() - lastFight > NOBODY_CAME * 2 ? State.DONE : State.BUSY;
+        // It is safe in here, so this is the place to eat and heal.
+        var food = brain.bestFood();
+        boolean hurt = brain.bot.getHealth() < HEALED;
+        if (there && food != null && brain.bot.getFoodData().getFoodLevel() < (hurt ? 20 : 15)) {
+            brain.hands.select(stack -> stack == food);
+            brain.hands.holdUse();
+            return State.BUSY;
+        }
+        if (there && hurt && brain.bot.getFoodData().getFoodLevel() >= 18) return State.BUSY;
         // Out there with an angry one around it would have to fight in the open.
         int quiet = ticks() - lastFight;
         return quiet > NOBODY_CAME || quiet > AFTER_THE_LAST && angry(memory) == 0 ? State.DONE : State.BUSY;
