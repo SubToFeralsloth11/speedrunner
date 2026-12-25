@@ -20,7 +20,7 @@ final class Shelter extends Activity {
     static final int BLOCKS = 14;
     private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 1600, NONE_COMES = 4000, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17;
@@ -47,6 +47,7 @@ final class Shelter extends Activity {
         if (last != null && (last.isGood() || chased)) {
             Shelter again = new Shelter(brain, last.middle);
             again.built = last.built && again.isWhole();
+            again.left = last.left && !chased;
             brain.shelter(again);
             return again;
         }
