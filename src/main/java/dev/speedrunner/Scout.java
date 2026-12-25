@@ -35,7 +35,7 @@ import java.util.stream.IntStream;
  * the best seeds with where everything is, and a score: about how many seconds it takes to get from one to the next.
  */
 final class Scout {
-    private static final int VILLAGE_CHUNKS = 10, NETHER_CHUNKS = 11, FOREST_RANGE = 144, KEEP = 300;
+    private static final int VILLAGE_CHUNKS = 10, NETHER_CHUNKS = 11, FOREST_RANGE = 144, KEEP = 330, BASTION_FROM_PORTAL = 80, BASTION_FROM_WAY = 56;
 
     private final MinecraftServer server;
     private final RegistryAccess registries;
@@ -99,6 +99,8 @@ final class Scout {
         BlockPos center = village.getPieces().getFirst().getBoundingBox().getCenter(), portal = new BlockPos(center.getX() / 8, 70, center.getZ() / 8);
         double toSpawner = across(portal, spawner);
         if (toSpawner > 150) return null;
+        // Piglins at the portal are the end of most runs, and so is running into them on the way.
+        if (!isCalm(nether, portal) || bastionClose(nether, portal, spawner)) return null;
         BlockPos forest = warpedForest(nether, spawner);
         if (forest == null) return null;
         int houses = 0;
@@ -167,6 +169,39 @@ final class Scout {
             if (start.isValid()) return structure.getRegisteredName().contains(name) ? start : null;
         }
         return null;
+    }
+
+    /** Whether it comes out in one of the biomes without hoglins and without basalt or soul sand. */
+    private static boolean isCalm(World nether, BlockPos portal) {
+        for (int dx = -16; dx <= 16; dx += 16) {
+            for (int dz = -16; dz <= 16; dz += 16) {
+                var biome = nether.generator.getBiomeSource().getNoiseBiome(portal.getX() + dx >> 2, 12, portal.getZ() + dz >> 2, nether.random.sampler());
+                if (!biome.is(Biomes.WARPED_FOREST) && !biome.is(Biomes.NETHER_WASTES)) return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether a bastion stands near the straight way between these. */
+    private boolean bastionClose(World nether, BlockPos from, BlockPos to) {
+        StructureSet set = registries.lookupOrThrow(Registries.STRUCTURE_SET).getOrThrow(ResourceKey.create(Registries.STRUCTURE_SET, Identifier.withDefaultNamespace("nether_complexes"))).value();
+        RandomSpreadStructurePlacement placement = (RandomSpreadStructurePlacement) set.placement();
+        int spacing = placement.spacing();
+        for (int rx = Math.floorDiv(-24, spacing); rx <= Math.floorDiv(24, spacing); rx++) {
+            for (int rz = Math.floorDiv(-24, spacing); rz <= Math.floorDiv(24, spacing); rz++) {
+                ChunkPos chunk = placement.getPotentialStructureChunk(nether.seed, rx * spacing, rz * spacing);
+                if (!placement.isStructureChunk(nether.state, chunk.x(), chunk.z())) continue;
+                StructureStart start = generate(nether, set, "bastion", chunk);
+                if (start == null) continue;
+                for (int i = 0; i <= 8; i++) {
+                    double x = from.getX() + (to.getX() - from.getX()) * i / 8.0, z = from.getZ() + (to.getZ() - from.getZ()) * i / 8.0;
+                    var box = start.getBoundingBox();
+                    double dx = Math.max(0, Math.max(box.minX() - x, x - box.maxX())), dz = Math.max(0, Math.max(box.minZ() - z, z - box.maxZ()));
+                    if (Math.hypot(dx, dz) < (i == 0 ? BASTION_FROM_PORTAL : BASTION_FROM_WAY)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** The middle of the nearest part of one that is big enough, or null. */
