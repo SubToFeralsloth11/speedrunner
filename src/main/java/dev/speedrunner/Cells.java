@@ -70,7 +70,7 @@ final class Cells {
         return state.is(BlockTags.LOGS) || state.is(BlockTags.BEDS) || state.is(BlockTags.PORTALS)
                 || state.is(ConventionalBlockTags.ORES) || state.is(ConventionalBlockTags.VILLAGER_JOB_SITES)
                 || block instanceof EntityBlock
-                || block == Blocks.CRAFTING_TABLE || block == Blocks.OBSIDIAN || block == Blocks.GRAVEL || block == Blocks.HAY_BLOCK
+                || block == Blocks.CRAFTING_TABLE || block == Blocks.OBSIDIAN || block == Blocks.END_PORTAL_FRAME || block == Blocks.GRAVEL || block == Blocks.HAY_BLOCK
                 || block == Blocks.LAVA && state.getFluidState().isSource();
     }
 }

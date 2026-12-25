@@ -241,13 +241,14 @@ final class Brain {
         String name = strategy.headingFor();
         BlockPos place = name == null ? null : landmarks.find(name, name.equals(Landmarks.WARPED) ? huntingPlace : 0);
         boolean hunting = Landmarks.WARPED.equals(name);
-        if (place == null || (hunting ? atHuntingPlace : reached("at the " + name))) return null;
+        if (place == null || (hunting ? atHuntingPlace : !Landmarks.STRONGHOLD.equals(name) && reached("at the " + name))) return null;
         // In the Nether one place can be far above another.
         boolean level = bot.level().dimension() != Level.NETHER || !hunting || Math.abs(place.getY() - bot.getBlockY()) < THERE;
         if (level && place.atY(bot.getBlockY()).closerThan(bot.blockPosition(), THERE)) {
             if (hunting) atHuntingPlace = true;
             reach("at the " + name);
-            return null;
+            // It still has to find the way down, and comes back for that.
+            if (!name.equals(Landmarks.STRONGHOLD)) return null;
         }
         return place;
     }
@@ -257,6 +258,16 @@ final class Brain {
         shelter = null;
         huntingPlace++;
         atHuntingPlace = false;
+    }
+
+    /** Where it knows this to be, or null. */
+    BlockPos place(String landmark) {
+        return landmarks.find(landmark, 0);
+    }
+
+    /** Where it came into the Nether, or null. */
+    BlockPos portalThere() {
+        return portalThere;
     }
 
     boolean knows(String landmark) {
@@ -933,6 +944,11 @@ final class Brain {
 
     boolean isSkipped(long pos) {
         return skipped.get(pos) > bot.tickCount || landmarks.avoids(pos);
+    }
+
+    /** Gives everything it left alone another chance. */
+    void retry() {
+        skipped.clear();
     }
 
     void ignore(UUID creature) {

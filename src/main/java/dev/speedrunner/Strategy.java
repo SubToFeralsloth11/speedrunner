@@ -21,7 +21,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, CLOSE_TO_ROOM = 30, DIG_AROUND = 20, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
@@ -40,7 +40,7 @@ final class Strategy {
     private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 5, CLOSE_TO_LAVA = 16, WATCH_OFTEN = 12;
 
     private final Brain brain;
-    private int foodSearch, foodSince = -1, watched;
+    private int digSide, foodSearch, foodSince = -1, watched;
 
     Strategy(Brain brain) {
         this.brain = brain;
@@ -50,6 +50,7 @@ final class Strategy {
     Activity next() {
         Memory memory = brain.memory();
         if (brain.bot.level().dimension() == Level.NETHER) return inNether();
+        if (hasAllForEyes()) return towardsEnd();
         if (brain.portal() != null) return towardsNether();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
@@ -374,6 +375,7 @@ final class Strategy {
     /** The kind of landmark that what it is after now is at, or null. */
     String headingFor() {
         if (brain.bot.level().dimension() == Level.NETHER) return brain.count(Want.BLAZE_ROD) < rods() ? Landmarks.SPAWNER : Landmarks.WARPED;
+        if (hasAllForEyes()) return Landmarks.STRONGHOLD;
         return brain.bot.getBlockY() > brain.surfaceHeight() - 12 && !brain.reached("early game done") ? Landmarks.VILLAGE : null;
     }
 
@@ -393,7 +395,47 @@ final class Strategy {
         Activity pearls = towardsPearls(pearls());
         if (pearls != null) return pearls;
         brain.reach("ender pearls");
-        return new Activities.Explore(brain, null, brain.failures() > 0);
+        BlockPos portal = brain.portalThere();
+        return portal != null && brain.failures() < 3 ? new Stronghold.GoBack(brain, portal) : new Activities.Explore(brain, null, brain.failures() > 0);
+    }
+
+    private boolean hasAllForEyes() {
+        int powder = brain.count(Want.BLAZE_ROD) * 2 + brain.count(Want.BLAZE_POWDER);
+        return brain.count(Want.ENDER_EYE) > 0 || brain.count(Want.ENDER_PEARL) >= pearls() && powder >= pearls() || brain.reached("End portal found");
+    }
+
+    /** The next step towards the End. Null once it is there. */
+    Activity towardsEnd() {
+        if (brain.bot.level().dimension() == Level.END) return null;
+        if (brain.bot.level().dimension() == Level.NETHER) return inNether();
+        Memory memory = brain.memory();
+        BlockPos at = brain.bot.blockPosition();
+        int eyes = Math.min(brain.count(Want.ENDER_PEARL), brain.count(Want.BLAZE_ROD) * 2 + brain.count(Want.BLAZE_POWDER));
+        if (eyes > 0) return obtain(Want.ENDER_EYE, brain.count(Want.ENDER_EYE) + eyes);
+        brain.reach("eyes of ender");
+        BlockPos portal = memory.findLandmark(at, block -> block == Blocks.END_PORTAL, brain::isSkipped);
+        if (portal != null) return new Stronghold.StepIn(brain, portal);
+        // Silverfish keep coming out of it.
+        BlockPos spawner = memory.findLandmark(at, block -> block == Blocks.SPAWNER, brain::isSkipped), frame = Stronghold.emptyFrame(brain);
+        if (frame != null) brain.reach("End portal found");
+        if (spawner != null && frame != null && spawner.closerThan(frame, 12)) return new Activities.Mine(brain, spawner);
+        if (frame != null) return new Stronghold.PutEye(brain, frame);
+        if (brain.reached("End portal found")) {
+            // The ones it left out before.
+            brain.retry();
+            return new Activities.Watch(brain, 30);
+        }
+        BlockPos room = brain.place(Landmarks.STRONGHOLD);
+        if (room == null) return new Activities.Explore(brain, null, brain.failures() > 0);
+        if (!room.atY(at.getY()).closerThan(at, CLOSE_TO_ROOM)) return new Activities.Explore(brain, null, brain.failures() > 0);
+        if (brain.failures() > 0) {
+            // Water or something else is in the way here, so it starts from another side.
+            double angle = Math.PI * 0.7 * digSide++;
+            BlockPos start = room.offset((int) (DIG_AROUND * Math.cos(angle)), 0, (int) (DIG_AROUND * Math.sin(angle)));
+            return new Activities.Go(brain, new Goals.Towards(start.getX(), start.getZ(), brain.surfaceHeight() + 24, 4), false, 900);
+        }
+        // From the side of the stairs: under the portal is lava.
+        return new Activities.Go(brain, new Goals.Near(room.offset(0, 1, 4), 2), true, 6000);
     }
 
     private int buckets() {

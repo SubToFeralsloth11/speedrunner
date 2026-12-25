@@ -43,6 +43,8 @@ enum Want {
     SHIELD(is(Items.SHIELD)),
     BLAZE_ROD(is(Items.BLAZE_ROD)),
     ENDER_PEARL(is(Items.ENDER_PEARL)),
+    BLAZE_POWDER(is(Items.BLAZE_POWDER)),
+    ENDER_EYE(is(Items.ENDER_EYE)),
     SNOWBALL(is(Items.SNOWBALL)),
     IRON_HELMET(is(Items.IRON_HELMET)),
     IRON_CHESTPLATE(is(Items.IRON_CHESTPLATE)),
@@ -87,6 +89,8 @@ enum Want {
         BUCKET.craft(1, "I I", " I ");
         FLINT.source = block -> block == Blocks.GRAVEL;
         FLINT_AND_STEEL.craft(1, "IF");
+        BLAZE_POWDER.craft(2, "R");
+        ENDER_EYE.craft(1, "BE");
         SHIELD.craft(1, "PIP", "PPP", " P ");
         IRON_HELMET.craft(1, "III", "I I");
         IRON_CHESTPLATE.craft(1, "I I", "III", "III");
@@ -118,6 +122,9 @@ enum Want {
             case 'G' -> GOLD;
             case 'H' -> HAY;
             case 'W' -> WHEAT;
+            case 'R' -> BLAZE_ROD;
+            case 'B' -> BLAZE_POWDER;
+            case 'E' -> ENDER_PEARL;
             default -> throw new IllegalArgumentException("ingredient " + letter);
         };
     }

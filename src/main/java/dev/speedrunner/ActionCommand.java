@@ -92,6 +92,7 @@ final class ActionCommand {
                 int pearls = Strategy.KNOWN_PEARLS;
                 yield start(source, brain, action, false, () -> strategy.towardsPearls(pearls), tell);
             }
+            case STRONGHOLD -> start(source, brain, action, false, strategy::towardsEnd, tell);
             case CLUTCH -> clutch(source, bot, cheats, tell);
             case HUNT -> {
                 int food = brain.foodPoints();
