@@ -372,15 +372,23 @@ final class Hands {
     }
 
     /** Puts on armor for the places that have none. */
-    void equipArmor() {
+    void equipArmor(boolean bareHead) {
         if (bot.containerMenu != bot.inventoryMenu) return;
+        if (bareHead && bot.getItemBySlot(EquipmentSlot.HEAD).is(Items.CARVED_PUMPKIN)) {
+            bot.inventoryMenu.clicked(HEAD_SLOT, 0, ContainerInput.QUICK_MOVE, bot);
+            return;
+        }
         for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
             Equippable armor = bot.getInventory().getItem(slot).get(DataComponents.EQUIPPABLE);
+            if (bareHead && bot.getInventory().getItem(slot).is(Items.CARVED_PUMPKIN)) continue;
             if (armor == null || armor.slot().getType() != EquipmentSlot.Type.HUMANOID_ARMOR || !bot.getItemBySlot(armor.slot()).isEmpty()) continue;
             bot.inventoryMenu.clicked(slot < 9 ? 36 + slot : slot, 0, ContainerInput.QUICK_MOVE, bot);
             return;
         }
     }
+
+    /** Of the inventory screen. */
+    private static final int HEAD_SLOT = 5;
 
     /** Puts a shield in the other hand. */
     void equipShield() {

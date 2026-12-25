@@ -301,7 +301,8 @@ final class Brain {
         hands.begin();
         if (bot.tickCount % 20 == 0) {
             hands.equipShield();
-            hands.equipArmor();
+            // Under its roof it wants endermen to notice it.
+            hands.equipArmor(holdsPlace());
             hands.dropJunk();
         }
         walker.begin();
