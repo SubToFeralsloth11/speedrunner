@@ -9,7 +9,7 @@ route = pathlib.Path(__file__).parent.parent / f"src/main/resources/routes/{seed
 ORES = ("iron", "coal", "gold")
 known = [line.split() for line in route.read_text().splitlines()]
 avoid = {tuple(map(int, line[1:])) for line in known if line[0] == "avoid"}
-places = [line for line in known if line[0] not in (*ORES, "gravel", "lava", "water", "avoid")]
+places = [line for line in known if line[0] not in (*ORES, "gravel", "lava", "water", "avoid", "chest")]
 seen = collections.defaultdict(set)
 tries = collections.defaultdict(lambda: [0, 0])  # worked, did not
 deaths = []

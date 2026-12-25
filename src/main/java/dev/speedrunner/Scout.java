@@ -51,6 +51,12 @@ final class Scout {
     }
 
     private void search(int seconds) {
+        Long only = Long.getLong("speedrunner.scoutSeed");
+        if (only != null) {
+            System.out.println("[run] scout " + check(only));
+            server.halt(false);
+            return;
+        }
         long end = System.nanoTime() + seconds * 1_000_000_000L;
         int checked = IntStream.range(0, Runtime.getRuntime().availableProcessors()).parallel().map(thread -> {
             Random random = new Random();
@@ -105,11 +111,13 @@ final class Scout {
         if (forest == null) return null;
         int houses = 0;
         boolean smith = false;
+        StringBuilder where = new StringBuilder();
         for (StructurePiece piece : village.getPieces()) {
             if (!(piece instanceof PoolElementStructurePiece pool)) continue;
             String name = pool.getElement().toString();
             if (name.contains("house")) houses++;
             smith |= name.contains("weaponsmith");
+            if (name.contains("smith") || name.contains("armorer") || name.contains("golem")) where.append(", ").append(name.replaceAll(".*/|].*", "")).append(" at ").append(piece.getBoundingBox().getCenter().toShortString());
         }
         BlockPos stronghold = null;
         for (Holder<StructureSet> set : overworld.state.possibleStructureSets()) {
@@ -124,7 +132,7 @@ final class Scout {
         BlockPos room = portalRoom(overworld, new ChunkPos(stronghold.getX() >> 4, stronghold.getZ() >> 4));
         return String.format("%.0f seed %d, spawn %s, village %s with %d houses%s, blaze spawner %s, warped forest %s, end portal %s, %.0f blocks from the village", score, seed,
                 spawn.toShortString(), center.toShortString(), houses, smith ? " and a smith" : "", spawner.toShortString(), forest.toShortString(),
-                room == null ? "?" : room.toShortString(), across(center, stronghold));
+                room == null ? "?" : room.toShortString(), across(center, stronghold)) + where;
     }
 
     private static double across(BlockPos a, BlockPos b) {

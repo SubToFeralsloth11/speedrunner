@@ -582,6 +582,8 @@ final class Activities {
     abstract static class Workshop extends Activity {
         private static final int CLICK_INTERVAL = 2;
         private static final int CLOSE = 24;
+        /** A new table is quicker than going back farther than this. */
+        static final int TABLE_CLOSE = 8;
 
         private final Block block;
         private final Want item;
@@ -609,7 +611,7 @@ final class Activities {
             if (spot == null || placed && !memory.remembers(spot, block)) {
                 spot = memory.findLandmark(brain.bot.blockPosition(), b -> b == block, brain::isSkipped);
                 placed = spot != null;
-                if (spot == null || spot.distManhattan(brain.bot.blockPosition()) > CLOSE) {
+                if (spot == null || spot.distManhattan(brain.bot.blockPosition()) > (item == Want.TABLE ? TABLE_CLOSE : CLOSE)) {
                     spot = freeSpot(memory);
                     placed = false;
                 }
@@ -698,7 +700,7 @@ final class Activities {
                         && !Cells.isLandmark(Cells.state(memory.cell(pos.getX(), pos.getY(), pos.getZ()))) && !memory.isWet(pos);
                 if (!open && !wall) continue;
                 Vec3 way = Vec3.atCenterOf(pos).subtract(brain.bot.position()).multiply(1, 0, 1);
-                if (open && way.length() < 1.3) continue;
+                if (open && (way.length() < 1.3 || !brain.hands.canPlace(pos))) continue;
                 double score = Math.abs(way.length() - (wall ? 1 : 2)) - way.normalize().dot(view) + (wall ? 5 : 0);
                 if (score < bestScore) {
                     bestScore = score;

@@ -307,7 +307,7 @@ public final class Memory {
             Block block = entry.getValue();
             BlockPos pos = BlockPos.of(entry.getLongKey());
             if (expected.contains(entry.getLongKey())) continue;
-            if (Want.RAW_IRON.source.test(block) || Want.COAL.source.test(block) || Want.RAW_GOLD.source.test(block) || block == Blocks.GRAVEL && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN
+            if (block == Blocks.CHEST && pos.getY() > SEA || Want.RAW_IRON.source.test(block) || Want.COAL.source.test(block) || Want.RAW_GOLD.source.test(block) || block == Blocks.GRAVEL && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN
                     || block == Blocks.LAVA && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN) result.put(pos, block);
         }
         // Water in a cave is often the top of a flooded one.

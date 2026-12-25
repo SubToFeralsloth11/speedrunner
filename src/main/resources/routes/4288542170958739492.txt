@@ -1,4 +1,4 @@
-village 246 70 376
+village 281 71 384
 spawner 14 72 67
 warped 46 72 19
 stronghold 312 23 1382
@@ -4011,3 +4011,4 @@ water 517 62 542
 water 519 62 415
 water 592 62 611
 water 608 62 631
+chest 280 70 385

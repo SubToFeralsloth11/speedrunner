@@ -21,7 +21,9 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 30, HUNGRY = 6, HAY_RANGE = 70;
+    private static final int FOOD_ENOUGH = 30, HUNGRY = 6, HAY_RANGE = 70, VILLAGE_RANGE = 110;
+    /** Ticks to look for a golem in a village. */
+    private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
     private static final float HURT = 9;
     /** How long to spend on food altogether. */
@@ -65,7 +67,9 @@ final class Strategy {
         boolean starving = brain.foodPoints() == 0 && (brain.bot.getFoodData().getFoodLevel() <= 6 || brain.bot.getHealth() < HURT);
         // In the dark there is more after it than it is after.
         boolean dark = brain.bot.level().getMaxLocalRawBrightness(brain.bot.blockPosition().above()) < 7 || isNight();
-        if ((above && !dark || starving) && brain.foodPoints() < FOOD_ENOUGH && foodSearch < FOOD_SEARCH_TICKS) {
+        // In a village it knows there is food as well.
+        boolean onTheWay = Landmarks.VILLAGE.equals(headingFor()) && brain.landmark() != null && brain.bot.getFoodData().getFoodLevel() > 10;
+        if ((above && !dark && !onTheWay || starving) && brain.foodPoints() < FOOD_ENOUGH && foodSearch < FOOD_SEARCH_TICKS) {
             if (foodSince < 0) foodSince = brain.bot.tickCount;
             foodSearch += brain.bot.tickCount - foodSince;
             foodSince = brain.bot.tickCount;
@@ -82,6 +86,10 @@ final class Strategy {
         if (table != null) return table;
         if (brain.count(Want.COBBLE) < COBBLE_ENOUGH && needsIron()) return obtain(Want.COBBLE, COBBLE_ENOUGH);
 
+        if (above && needsIron() && !isNight()) {
+            Activity village = village(memory);
+            if (village != null) return village;
+        }
         int ironNeeded = ironNeeded(), iron = brain.count(Want.IRON), raw = brain.count(Want.RAW_IRON);
         if (iron < ironNeeded) {
             if (iron + raw < ironNeeded) return obtain(Want.RAW_IRON, ironNeeded - iron);
@@ -101,6 +109,21 @@ final class Strategy {
         }
         brain.reach("early game done");
         return towardsNether();
+    }
+
+    /** Iron from the golem and the chests of a village. Null when there is nothing left to get, or none around. */
+    private Activity village(Memory memory) {
+        BlockPos at = brain.bot.blockPosition();
+        BlockPos chest = memory.findLandmark(at, block -> block == Blocks.CHEST, brain::isSkipped);
+        if (chest != null && chest.distManhattan(at) < VILLAGE_RANGE && chest.getY() > brain.surfaceHeight() - 12) return new Village.Loot(brain, chest);
+        if (brain.hands.spareBlocks() >= Village.Golem.BLOCKS + 2 && brain.bot.getHealth() > 14) {
+            Memory.Sighting golem = memory.creatures().values().stream().filter(sighting -> sighting.type() == EntityTypes.IRON_GOLEM && !brain.isIgnored(sighting.id()))
+                    .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position()))).orElse(null);
+            if (golem != null) return new Village.Golem(brain, golem);
+        }
+        if (brain.landmark() != null) return surface(); // on its way there
+        if (!brain.reached("at the " + Landmarks.VILLAGE) || brain.bot.tickCount - brain.milestones().get("at the " + Landmarks.VILLAGE) > VILLAGE_SEARCH) return null;
+        return brain.shouldLookAround() ? new Activities.Watch(brain, 5) : surface();
     }
 
     private boolean isNight() {
@@ -160,7 +183,13 @@ final class Strategy {
 
     private Activity fetchWater(BlockPos water) {
         // Not from underneath, or the lake comes down its tunnel.
-        if (brain.bot.getBlockY() < water.getY() - 3) return new Activities.Go(brain, new Goals.Up(water, water.getY()), true, 4000, water);
+        // And not through a hill either, because on the surface it is quicker.
+        BlockPos at = brain.bot.blockPosition();
+        boolean outside = brain.bot.level().canSeeSky(at.above()) || at.getY() >= brain.surfaceHeight() - 2;
+        if (at.getY() < water.getY() - 3 || !outside) {
+            int height = Math.max(water.getY(), Math.min(brain.surfaceHeight() - 2, at.getY() + 8));
+            return new Activities.Go(brain, new Goals.Up(water, height), true, 4000, water);
+        }
         return new Activities.Fill(brain, water, Want.WATER_BUCKET);
     }
 
@@ -388,7 +417,7 @@ final class Strategy {
         BlockPos at = brain.bot.blockPosition();
         BlockPos known = brain.memory().findLandmark(at, block -> block == (want == Want.TABLE ? Blocks.CRAFTING_TABLE
                 : Blocks.FURNACE), brain::isSkipped);
-        return known != null && known.distManhattan(at) <= 20;
+        return known != null && known.distManhattan(at) <= (want == Want.TABLE ? Activities.Workshop.TABLE_CLOSE : 20);
     }
 
     private boolean hasTool(Want least) {

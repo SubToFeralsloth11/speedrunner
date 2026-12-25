@@ -267,6 +267,27 @@ final class Hands {
         return miss(PATIENCE);
     }
 
+    /** Whether a side of something next to this place can be seen, to put a block against. */
+    boolean canPlace(BlockPos pos) {
+        ServerLevel level = bot.level();
+        Vec3 eye = bot.getEyePosition();
+        for (Direction way : Direction.values()) {
+            BlockPos support = pos.relative(way);
+            BlockState state = level.getBlockState(support);
+            if (state.canBeReplaced() || state.getShape(level, support).isEmpty()) continue;
+            Direction side = way.getOpposite();
+            Vec3 normal = Vec3.atLowerCornerOf(side.getUnitVec3i()), middle = Vec3.atCenterOf(support).add(normal.scale(0.499));
+            if (eye.subtract(middle).dot(normal) <= 0) continue;
+            for (double a : SPOTS) {
+                for (double b : SPOTS) {
+                    BlockHitResult hit = ray(onFace(middle, side, a, b).subtract(eye).normalize(), REACH);
+                    if (hit.getType() != HitResult.Type.MISS && hit.getBlockPos().equals(support) && hit.getDirection() == side) return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Right-clicks a block, for example to open it. */
     Result interact(BlockPos pos) {
         retarget(pos);

@@ -52,7 +52,8 @@ if (project.hasProperty('drill')) {
 
 // -Pscout=<seconds> makes runServer look for good seeds
 if (project.hasProperty('scout')) {
-    loom.runs.named('server') { vmArgs "-Dspeedrunner.scout=${project.scout}", '-Xmx2G' }
+    loom.runs.named('server') { vmArgs "-Dspeedrunner.scout=${project.scout}", '-Xmx2G'
+        if (project.hasProperty('scoutSeed')) vmArgs "-Dspeedrunner.scoutSeed=${project.scoutSeed}" }
 }
 
 java { toolchain.languageVersion = JavaLanguageVersion.of(25) }

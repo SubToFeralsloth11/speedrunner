@@ -58,6 +58,8 @@ final class Brain {
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     /** How close to a landmark counts as there. */
     private static final int THERE = 12;
+    /** For a flooded tunnel: how deep it has to be, how long it is stuck before it does something, and for how long it tries. */
+    private static final int UNDERGROUND = 8, WET_TICKS = 50, PLUGGING_TICKS = 400;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
     final BotPlayer bot;
@@ -100,6 +102,8 @@ final class Brain {
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
     private boolean inLava;
+    private Vec3 wetSpot;
+    private int wetSince;
     private LivingEntity heard;
     private UUID lastHit;
     private int heardUntil;
@@ -257,7 +261,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !catchFall() && !catchOnWall(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -436,6 +440,29 @@ final class Brain {
         if (worst == null) return false;
         if (hands.place(worst, Hands::isSpare, memory) == Hands.Result.FAILED) skip(worst);
         return true;
+    }
+
+    /** Stuck in a tunnel that filled with water, it closes off the water around it, so that it runs out and digging is quick again. */
+    private boolean plugWater(Memory memory) {
+        if (!bot.isInWater() || memory.perilous() || portal != null || activity instanceof Activities.Fill || bot.getBlockY() > surfaceHeight - UNDERGROUND
+                || wetSpot == null || wetSpot.distanceTo(bot.position()) > 1.5) {
+            wetSpot = bot.position();
+            wetSince = bot.tickCount;
+            return false;
+        }
+        int stuck = bot.tickCount - wetSince;
+        if (stuck < WET_TICKS || stuck > WET_TICKS + PLUGGING_TICKS || hands.spareBlocks() == 0) return false;
+        BlockPos feet = bot.blockPosition();
+        List<BlockPos> cells = around(feet);
+        cells.addFirst(feet.below());
+        for (BlockPos pos : cells) {
+            if (!bot.level().getFluidState(pos).is(FluidTags.WATER) || !bot.level().getBlockState(pos).canBeReplaced() || isSkipped(pos.asLong())) continue;
+            walker.legs.stay(Vec3.atBottomCenterOf(feet));
+            walker.legs.sink(true);
+            if (hands.place(pos, Hands::isSpare, memory) == Hands.Result.FAILED) skip(pos);
+            return true;
+        }
+        return false;
     }
 
     /** The cells that touch its body, apart from the floor. */
