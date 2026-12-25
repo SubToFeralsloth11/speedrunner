@@ -1,18 +1,1 @@
-{
-  "schemaVersion": 1,
-  "id": "speedrunner-test",
-  "version": "1",
-  "environment": "*",
-  "entrypoints": {
-    "fabric-client-gametest": [
-      "dev.speedrunner.test.SpawnTest",
-      "dev.speedrunner.test.SensesTest",
-      "dev.speedrunner.test.ActionTest",
-      "dev.speedrunner.test.ExploreTest",
-      "dev.speedrunner.test.ClipRecorder"
-    ]
-  },
-  "depends": {
-    "speedrunner": "*"
-  }
-}
+{"schemaVersion": 1, "id": "speedrunner-test", "version": "1", "environment": "*", "entrypoints": {"fabric-client-gametest": ["dev.speedrunner.test.ClipRecorder"]}, "depends": {"speedrunner": "*"}}

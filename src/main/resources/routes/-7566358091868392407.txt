@@ -1,0 +1,4 @@
+village -186 66 -920
+spawner 34 91 -67
+warped 34 91 -67
+stronghold -511 3 -1710
