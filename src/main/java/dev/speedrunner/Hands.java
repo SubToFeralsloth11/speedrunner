@@ -7,6 +7,7 @@ import net.minecraft.network.protocol.game.ServerboundPlayerActionPacket.Action;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Inventory;
@@ -250,7 +251,7 @@ final class Hands {
                     BlockHitResult hit = ray(point.subtract(eye).normalize(), REACH);
                     if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(support) || hit.getDirection() != side) continue;
                     lookAt(point, 1.5);
-                    if (supportState.hasBlockEntity() || supportState.is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE)) sneak = true;
+                    if (supportState.hasBlockEntity() || supportState.is(BlockTags.BEDS) || supportState.is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE)) sneak = true;
                     BlockHitResult now = crosshair();
                     if (now.getType() != HitResult.Type.MISS && now.getBlockPos().equals(support) && now.getDirection() == side && (!sneak || bot.isShiftKeyDown())) {
                         click(now);
@@ -298,6 +299,15 @@ final class Hands {
         if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(pos)) return miss(PATIENCE * 2);
         click(hit);
         return Result.DONE;
+    }
+
+    /** Right-clicks this very point of a block, when only that can be seen. */
+    boolean interact(BlockPos pos, Vec3 point) {
+        lookAt(point, 0.4);
+        BlockHitResult hit = crosshair();
+        if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(pos)) return false;
+        click(hit);
+        return true;
     }
 
     private void click(BlockHitResult hit) {

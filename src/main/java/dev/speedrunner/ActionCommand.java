@@ -172,7 +172,7 @@ final class ActionCommand {
         if (bot.level().dimension() != Level.END) bot.teleportToEnd();
         Brain brain = bot.brain();
         // He waits there. Anywhere else, for example after being called back, this is over.
-        brain.order(new Order(Action.DRAGON.id(), false, () -> bot.level().dimension() == Level.END ? new Activities.Stay(brain) : null, line -> {}));
+        brain.order(new Order(Action.DRAGON.id(), false, () -> bot.level().dimension() == Level.END ? new DragonFight(brain) : new Activities.Watch(brain, 20), line -> {}));
         source.sendSuccess(() -> Component.literal("The speedrunner is in the End now, but he can't fight the dragon yet: that is not built. "
                 + "Use /speedrunner to call him back").withStyle(ChatFormatting.YELLOW), false);
         return 1;
