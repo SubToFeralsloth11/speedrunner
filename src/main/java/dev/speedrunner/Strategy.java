@@ -24,7 +24,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, CLOSE_TO_ROOM = 30, DIG_AROUND = 20, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, BACK_TO_PLACE = 110, CLOSE_TO_ROOM = 30, DIG_AROUND = 20, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
@@ -42,7 +42,7 @@ final class Strategy {
     static final int KNOWN_RODS = 6, KNOWN_PEARLS = 11;
     private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 5, CLOSE_TO_LAVA = 16, WATCH_OFTEN = 12;
 
-    private static final int BEDS = 6, SNOWBALLS = 32, SUPPLIES_RANGE = 170, SUPPLIES_TICKS = 18000, UNDER_THE_SEA = 48;
+    private static final int AXES = 3, AXES_LEFT = 2, BEDS = 6, SNOWBALLS = 32, SUPPLIES_RANGE = 170, SUPPLIES_TICKS = 18000, UNDER_THE_SEA = 48;
 
     private final Brain brain;
     private int suppliesSince = -1;
@@ -350,12 +350,15 @@ final class Strategy {
         BlockPos place = brain.landmark();
         if (place != null && brain.failures() > 1) brain.huntElsewhere(); // no way to get there
         if (place != null) {
-            boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), CLOSE_TO_PLACE);
+            boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), brain.reached("at the " + Landmarks.WARPED) ? BACK_TO_PLACE : CLOSE_TO_PLACE);
             return near ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, brain.failures() > 0);
         }
         if (close > 0 || there && (brain.shelter() == null || !brain.shelter().isGood()) || brain.shelter() != null && brain.shelter().isGood()) {
             Activity blocks = obtain(Want.COBBLE, Math.min(Shelter.BLOCKS, brain.count(Want.COBBLE) + Shelter.BLOCKS - brain.hands.spareBlocks()));
             if (brain.hands.spareBlocks() < Shelter.BLOCKS && blocks != null) return blocks;
+            // One lasts for 65 hits, and that is 13 endermen. Out of axes it would have to use its fists.
+            Activity axes = brain.count(Want.STONE_AXE) < AXES_LEFT ? obtain(Want.STONE_AXE, AXES) : null;
+            if (axes != null && (brain.count(Want::isWeapon) == 0 || brain.failures() < 2)) return axes;
             Shelter shelter = Shelter.near(brain);
             if (shelter != null) return shelter;
             brain.note("  sees " + close + " endermen, but there is no place for a roof");

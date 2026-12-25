@@ -118,6 +118,7 @@ final class Shelter extends Activity {
     @Override
     State tick() {
         if (built && !isWhole()) return State.DONE; // blown up
+        if (built && brain.count(Want::isWeapon) == 0 && ticks() - lastAngry > GONE) return State.DONE; // the last axe broke
         if (built) return hunt();
         if (ticks() > BUILDING) return State.FAILED;
         State state = build();
