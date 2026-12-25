@@ -259,6 +259,8 @@ final class Activities {
             Memory memory = brain.memory();
             Vec3 best = null;
             double bestScore = Double.MAX_VALUE;
+            BlockPos landmark = brain.landmark();
+            if (landmark != null) brain.heading = Math.toDegrees(Math.atan2(bot.getX() - landmark.getX(), landmark.getZ() - bot.getZ()));
             for (int i = 0; i < 16; i++) {
                 double yaw = i * 22.5 + brain.random.nextDouble() * 20;
                 Vec3 way = Vec3.directionFromRotation(0, (float) yaw);
@@ -274,7 +276,8 @@ final class Activities {
             }
             brain.heading = Math.toDegrees(Math.atan2(-best.x, best.z));
             brain.headingBlocked = false;
-            BlockPos far = BlockPos.containing(bot.position().add(best.scale(DISTANCE)));
+            double distance = landmark == null ? DISTANCE : Math.clamp(Vec3.atCenterOf(landmark).subtract(bot.position()).horizontalDistance(), REACH + 4, DISTANCE);
+            BlockPos far = BlockPos.containing(bot.position().add(best.scale(distance)));
             return height == null ? new Goals.Towards(far.getX(), far.getZ(), brain.surfaceHeight() + MOUNTAIN, REACH) : new Goals.Level(far.getX(), far.getZ(), height, REACH);
         }
 

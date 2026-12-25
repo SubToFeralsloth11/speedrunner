@@ -261,6 +261,12 @@ final class Strategy {
                 .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position()))).orElse(null);
     }
 
+    /** The kind of landmark that what it is after now is at, or null. */
+    String headingFor() {
+        if (brain.bot.level().dimension() == Level.NETHER) return brain.count(Want.BLAZE_ROD) < RODS ? Landmarks.SPAWNER : Landmarks.WARPED;
+        return brain.bot.getBlockY() > brain.surfaceHeight() - 12 && !brain.reached("early game done") ? Landmarks.VILLAGE : null;
+    }
+
     private Activity inNether() {
         brain.reach("Nether");
         Activity rods = towardsRods(RODS);

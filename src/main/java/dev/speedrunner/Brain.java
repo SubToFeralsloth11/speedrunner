@@ -56,6 +56,8 @@ final class Brain {
     private static final int TURN_TICKS = 12, GET_WATER_BACK = 200, WORTH_PUTTING_OUT = 30, UNDER_FIRE = 100, DEADLY_DROP = 12, TURN_ROUND = 7, HEARING = 8, NOTICED_LATELY = 60;
     private static final double CLOSE = 5, ARMS_LENGTH = 4;
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
+    /** How close to a landmark counts as there. */
+    private static final int THERE = 12;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
     final BotPlayer bot;
@@ -72,6 +74,7 @@ final class Brain {
     private final Strategy strategy;
     private final Volleys volleys;
     private final Snowballs snowballs;
+    private final Landmarks landmarks;
     private final Map<ResourceKey<Level>, Memory> memories = new HashMap<>();
     private final Long2LongOpenHashMap skipped = new Long2LongOpenHashMap();
     private final Set<UUID> ignored = new HashSet<>();
@@ -121,6 +124,7 @@ final class Brain {
         strategy = new Strategy(this);
         volleys = new Volleys(this);
         snowballs = new Snowballs(this);
+        landmarks = new Landmarks(bot.level().getServer().overworld().getSeed());
     }
 
     Memory memory() {
@@ -205,6 +209,18 @@ final class Brain {
 
     void portal(PortalSite portal) {
         this.portal = portal;
+    }
+
+    /** The place it knows by heart and has not been to yet, across the ground. Null when there is none. */
+    BlockPos landmark() {
+        String name = strategy.headingFor();
+        BlockPos place = name == null ? null : landmarks.find(name);
+        if (place == null || reached("at the " + name)) return null;
+        if (place.atY(bot.getBlockY()).closerThan(bot.blockPosition(), THERE)) {
+            reach("at the " + name);
+            return null;
+        }
+        return place;
     }
 
     Strategy strategy() {
