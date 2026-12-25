@@ -37,6 +37,11 @@ final class Crystals {
         return best;
     }
 
+    /** Whether it can still break any. */
+    boolean any() {
+        return brain.count(Want.SNOWBALL) > 0 && nearest() != null;
+    }
+
     private double across(EndCrystal crystal) {
         return crystal.position().subtract(brain.bot.position()).horizontalDistance();
     }

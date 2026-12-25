@@ -17,8 +17,8 @@ import net.minecraft.world.phys.Vec3;
  * its health. A block between the bed and itself takes the blast.
  */
 final class DragonFight extends Activity {
-    private static final double WAITING_PLACE = 9, CLOUD_MARGIN = 2.5, ARRIVED = 26, ISLAND = 70, FIREBALL_RANGE = 40, FIREBALL_MISSES = 8, OUT = 10, BESIDE = 9;
-    private static final float HURT = 14, LOW = 10;
+    private static final double WAITING_PLACE = 9, CLOUD_MARGIN = 2.5, ARRIVED = 26, ISLAND = 70, FIREBALL_RANGE = 40, FIREBALL_MISSES = 8, AWAY = 20, ROUND = 12.5, OUT = 10, BESIDE = 9;
+    private static final float HURT = 18, LOW = 10, FIT = 14;
     /** The towers are much higher than the ground. */
     private static final int HIGHEST = 68;
     private static final BlockPos LIKELY = new BlockPos(0, 0, 10);
@@ -86,7 +86,12 @@ final class DragonFight extends Activity {
         boolean almost = spot != null && isBed(spot) && brain.bot.position().distanceTo(Vec3.atBottomCenterOf(spot.stand())) < 1.2;
         if (flames && !almost) {
             spot = null;
-            return beside(dragon);
+            return brain.bot.getHealth() >= FIT && !crystals.any() ? beside(dragon) : await(dragon);
+        }
+        // Between a bed and its claws it can lose half its health. And while there are crystals it heals right away.
+        if (!almost && (brain.bot.getHealth() < FIT || crystals.any())) {
+            spot = null;
+            return await(dragon);
         }
         if (brain.count(DragonFight::isBed) == 0 && (spot == null || !isBed(spot))) return strike(dragon);
         if (spot == null && still < STILL) {
@@ -148,9 +153,18 @@ final class DragonFight extends Activity {
         return true;
     }
 
+    /** Not through the dragon, but in a circle around it. */
+    private State goRound(BlockPos place) {
+        Vec3 me = brain.bot.position(), there = Vec3.atBottomCenterOf(place);
+        double from = Math.atan2(me.z, me.x), turn = Mth.wrapDegrees(Math.toDegrees(Math.atan2(there.z, there.x) - from));
+        if (Math.abs(turn) < 30) return go(new Goals.At(place));
+        double next = from + Math.toRadians(Math.copySign(Math.min(45, Math.abs(turn)), turn));
+        return go(new Goals.Near(ground(BlockPos.containing(ROUND * Math.cos(next), 0, ROUND * Math.sin(next))), 1.5));
+    }
+
     private State goToHead(EnderDragon dragon) {
         Vec3 out = dragon.head.position().subtract(dragon.position()).multiply(1, 0, 1).normalize().scale(OUT);
-        go(new Goals.Near(ground(BlockPos.containing(out)), 2));
+        goRound(ground(BlockPos.containing(out)));
         return State.BUSY;
     }
 
@@ -173,14 +187,22 @@ final class DragonFight extends Activity {
     /** Out of the purple clouds, eating when it has to. */
     private State await(EnderDragon dragon) {
         if (inCloud()) return State.BUSY;
+        boolean sits = dragon.getPhaseManager().getCurrentPhase().isSitting();
+        var food = brain.bestFood();
+        if (brain.bot.getHealth() < FIT && food != null && brain.bot.getFoodData().getFoodLevel() < 20 && (!sits || brain.bot.distanceTo(dragon) > AWAY - 3)) {
+            brain.walker.legs.stop();
+            brain.hands.select(stack -> stack == food);
+            brain.hands.holdUse();
+            return State.BUSY;
+        }
         if (brain.bot.getHealth() > LOW && dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.LANDING_APPROACH && crystals.tick()) return State.BUSY;
         double far = brain.bot.position().multiply(1, 0, 1).length();
-        if (far < WAITING_PLACE - 3 || far > WAITING_PLACE + 4) {
-            Vec3 way = brain.bot.position().multiply(1, 0, 1).normalize().scale(WAITING_PLACE);
+        double place = sits ? AWAY : WAITING_PLACE;
+        if (far < place - 3 || far > place + 4) {
+            Vec3 way = brain.bot.position().multiply(1, 0, 1).normalize().scale(place);
             return go(new Goals.Near(ground(BlockPos.containing(way)), 2));
         }
         brain.walker.legs.stop();
-        var food = brain.bestFood();
         if (food != null && brain.bot.getFoodData().getFoodLevel() < (brain.bot.getHealth() < HURT ? 20 : 14)) {
             brain.hands.select(stack -> stack == food);
             brain.hands.holdUse();
@@ -217,7 +239,7 @@ final class DragonFight extends Activity {
         Vec3 stand = Vec3.atBottomCenterOf(spot.stand()), way = stand.subtract(brain.bot.position()).multiply(1, 0, 1);
         if (way.length() > 0.35) {
             if (way.length() < 2) brain.walker.legs.stay(stand);
-            else return go(new Goals.At(spot.stand()));
+            else return goRound(spot.stand());
             if (way.length() > 0.7) return State.BUSY;
         } else {
             brain.walker.legs.stay(stand);
