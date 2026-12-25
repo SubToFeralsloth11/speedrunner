@@ -61,6 +61,9 @@ final class Brain {
     private static final int THERE = 12;
     /** For a flooded tunnel: how deep it has to be, how long it is stuck before it does something, and for how long it tries. */
     private static final int UNDERGROUND = 8, WET_TICKS = 50, PLUGGING_TICKS = 400;
+    /** Below the first it goes home through the portal, when that is close enough, and above the last it changes its mind. */
+    private static final float GO_HOME = 11, READY_AGAIN = 16;
+    private static final int HOME_RANGE = 70;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
     final BotPlayer bot;
@@ -102,7 +105,9 @@ final class Brain {
     private int ownWaterTicks;
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
-    private boolean inLava;
+    private boolean inLava, goingHome;
+    /** Where it came out in the Nether. */
+    private BlockPos portalThere;
     private Vec3 wetSpot;
     private int wetSince;
     private LivingEntity heard;
@@ -262,7 +267,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && !turnToAttacker() && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && !takeCover(memory) && !defend(memory) && !listen() && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -272,8 +277,50 @@ final class Brain {
         walker.stop();
         drop();
         ownWater = null;
+        goingHome = false;
+        if (bot.level().dimension() == Level.NETHER && bot.level().getBlockState(bot.blockPosition()).is(Blocks.NETHER_PORTAL)) portalThere = bot.blockPosition();
         if (bot.level().dimension() == Level.OVERWORLD && surfaceHeight == 64) surfaceHeight = bot.getBlockY();
         lookAround();
+    }
+
+    /**
+     * Hurt in the Nether, it goes back through its portal, where nothing follows, to eat and heal. Says whether it is on its way.
+     */
+    private boolean goHome(Memory memory) {
+        if (bot.level().dimension() != Level.NETHER || portalThere == null || portal == null) return false;
+        if (bot.getHealth() < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) goingHome = true;
+        if (bot.getHealth() >= READY_AGAIN) goingHome = false;
+        if (!goingHome) return false;
+        if (!bot.level().getBlockState(portalThere).is(Blocks.NETHER_PORTAL)) {
+            portalThere = null; // a ghast may have put it out
+            goingHome = false;
+            return false;
+        }
+        drop();
+        if (bot.level().getBlockState(bot.blockPosition()).is(Blocks.NETHER_PORTAL)) {
+            // It takes four seconds. Until then it holds on to its place.
+            if (volleys.block(memory)) return true;
+            walker.legs.stay(Vec3.atBottomCenterOf(bot.blockPosition()));
+            LivingEntity close = nearestEnemy(memory);
+            if (close == null) return true;
+            hands.select(Want::isWeapon);
+            hands.lookAt(close.getBoundingBox().getCenter(), 3);
+            fighter.strike(close);
+            return true;
+        }
+        if (walker.go(new Goals.At(portalThere), true, memory) != Walker.Result.BLOCKED) return true;
+        goingHome = false;
+        portalThere = null;
+        return false;
+    }
+
+    private LivingEntity nearestEnemy(Memory memory) {
+        LivingEntity nearest = null;
+        for (Memory.Sighting sighting : memory.creatures().values()) {
+            if (!(visible(sighting) instanceof LivingEntity creature) || !(creature instanceof Enemy) || !creature.isAlive() || LEFT_ALONE.contains(creature.getType())) continue;
+            if (creature.distanceTo(bot) < CLOSE && (nearest == null || creature.distanceTo(bot) < nearest.distanceTo(bot))) nearest = creature;
+        }
+        return nearest;
     }
 
     /** Turns all the way round before it does anything else. */

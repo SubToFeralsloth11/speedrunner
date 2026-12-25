@@ -276,7 +276,10 @@ final class Strategy {
         int food = brain.bot.getFoodData().getFoodLevel();
         if (food < FULL && brain.bestFood() != null) return new Activities.Eat(brain);
         if (food >= FULL && brain.bot.getHealth() < READY_HEALTH) return new Activities.Rest(brain);
-        if (food >= FULL || isNight() || foodSearch >= FOOD_SEARCH_TICKS * 2) return null;
+        if (food >= FULL) return null;
+        // Out there in the dark it would only get hurt more, so it waits for the day in its hole.
+        if (isNight()) return brain.bot.getHealth() < READY_HEALTH ? new Activities.Watch(brain, 100) : null;
+        if (foodSearch >= FOOD_SEARCH_TICKS * 3) return null;
         // By day there may be something to hunt.
         foodSearch += LOOKING;
         Activity hunt = hunt(brain.memory());

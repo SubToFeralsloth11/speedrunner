@@ -216,6 +216,8 @@ final class Casting {
         @Override
         State tick() {
             BotPlayer bot = brain.bot;
+            // Just come out of it, it has to leave it for a moment before it works again.
+            if (bot.isOnPortalCooldown()) return brain.walker.go(new Goals.At(site.stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             Vec3 inside = Vec3.atBottomCenterOf(site.inside().getFirst()), way = inside.subtract(bot.position()).multiply(1, 0, 1);
             if (way.length() > 4) return brain.walker.go(new Goals.At(site.stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             brain.hands.lookAt(inside.add(0, 1.4, 0).add(Vec3.atLowerCornerOf(site.ahead.getUnitVec3i())), 6);
