@@ -3,6 +3,7 @@ package dev.speedrunner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
@@ -18,7 +19,9 @@ import java.util.List;
  */
 final class Pit extends Activity {
     private static final int GETTING_IN = 900, NOBODY = 2400, QUIET = 50;
-    private static final double REACH = 3.4, SEEN_FROM = 24;
+    private static final double REACH = 3.4, SEEN_FROM = 24, CATCHES = 1.35;
+    /** What a stone axe does. */
+    private static final float LAST_BLOW = 9;
     private static final float FIT = 19, HURT = 12;
 
     private final BlockPos bottom;
@@ -109,11 +112,14 @@ final class Pit extends Activity {
             }
         }
         if (seen) lastSeen = ticks();
-        if (target != null && least < REACH) {
+        // The last blow waits until it is so close that the rod falls right to it. Going up for one is how it dies.
+        double across = target == null ? 0 : target.position().subtract(brain.bot.position()).horizontalDistance();
+        boolean last = target instanceof Blaze && target.getHealth() <= LAST_BLOW && across > CATCHES;
+        if (target != null && least < REACH && !last) {
             brain.hands.select(Want::isWeapon);
             brain.hands.lookAt(aim, 1);
             brain.fighter.strike(target);
-            if (!target.isAlive()) brain.strategy().fetch(target.blockPosition()); // it may have dropped a rod up there
+            if (!target.isAlive() && across > CATCHES) brain.strategy().fetch(target.blockPosition()); // it may have dropped a rod up there
             return State.BUSY;
         }
         if (target != null && brain.hands.block()) {
