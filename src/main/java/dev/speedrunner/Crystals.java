@@ -33,13 +33,15 @@ final class Crystals {
     }
 
     /** The next one to break. */
-    private EndCrystal nearest() {
+    private EndCrystal nearest(boolean waits) {
         EndCrystal best = null;
         double least = Double.MAX_VALUE;
         for (EndCrystal crystal : brain.bot.level().getEntitiesOfClass(EndCrystal.class, brain.bot.getBoundingBox().inflate(130))) {
             if (thrown.getOrDefault(crystal.getUUID(), 0) >= most(crystal)) continue;
             // Those in a cage take many more, so they come last.
-            double cost = across(crystal) + (isCaged(crystal) ? 1000 : 0) + (isHigh(crystal) ? 300 : 0);
+            // There is only a short time to climb for the high ones, so then those come first.
+            if (isHigh(crystal) && !safe && !waits) continue;
+            double cost = across(crystal) + (isCaged(crystal) ? 1000 : 0) + (isHigh(crystal) ? safe ? -300 : 300 : 0);
             if (cost < least) {
                 least = cost;
                 best = crystal;
@@ -50,7 +52,7 @@ final class Crystals {
 
     /** Whether it can still break any. */
     boolean any() {
-        return brain.count(Want.SNOWBALL) > 0 && nearest() != null;
+        return brain.count(Want.SNOWBALL) > 0 && nearest(true) != null;
     }
 
     /** For these it has to build a pillar, and the dragon knocks it off that. */
@@ -81,14 +83,18 @@ final class Crystals {
             brain.note("  gives up on a crystal");
             target = null;
         }
+        if (safe && target != null && !isHigh(target)) {
+            EndCrystal high = nearest(false);
+            if (high != null && isHigh(high)) target = null;
+        }
         if (target == null) {
-            target = nearest();
+            target = nearest(false);
             if (target == null) return false;
             spent = 0;
             stand = place();
         }
         if (isHigh(target) && !safe) {
-            // It waits on the ground until the dragon sits.
+            // Back down until the dragon sits again.
             stand = null;
             target = null;
             return false;
