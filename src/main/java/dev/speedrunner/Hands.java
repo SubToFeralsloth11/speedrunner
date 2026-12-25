@@ -48,6 +48,7 @@ final class Hands {
 
     private final BotPlayer bot;
     private Vec3 focus;
+    private double[] steady;
     private double slack;
     private BlockPos digging;
     private float progress;
@@ -97,6 +98,26 @@ final class Hands {
     void lookAt(Vec3 point, double slack) {
         focus = point;
         this.slack = slack;
+    }
+
+    /** Holds the view at exactly this angle, moving the mouse a little every tick. For one tick. */
+    void steady(double yaw, double pitch) {
+        steady = new double[] {yaw, pitch};
+    }
+
+    /** Where {@link #steady} wants to look, or null. */
+    double[] steadyView() {
+        double[] view = steady;
+        steady = null;
+        return view;
+    }
+
+    /** Puts the held block against this side, if the crosshair is right on it now. */
+    boolean extend(BlockPos block, Direction side) {
+        BlockHitResult hit = crosshair();
+        if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(block) || hit.getDirection() != side) return false;
+        click(hit);
+        return !bot.level().getBlockState(block.relative(side)).canBeReplaced();
     }
 
     BlockHitResult crosshair() {

@@ -15,6 +15,7 @@ enum Action {
     IRON_ARMOR(State.UNRELIABLE, "full iron armor. It works with 24 iron ore in sight, but he hasn't found that much by himself in a normal world. He can try"),
     WATER_BUCKET(State.WORKS, "makes a bucket and fills it with water"),
     CLUTCH(State.WORKS, "falls from high up and lands in his own water bucket"),
+    GOD_BRIDGE(State.UNRELIABLE, "builds a straight bridge of 16 blocks the way he looks, walking backwards without sneaking. New, and he may fall"),
     HUNT(State.WORKS, "gets meat from an animal"),
     EAT(State.WORKS, "eats, if he has food and is hungry"),
     FIGHT(State.WORKS, "fights the nearest monster he has seen"),

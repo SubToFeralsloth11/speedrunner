@@ -30,6 +30,7 @@ import java.util.function.Supplier;
 /** /speedrunner action: lists what the bot can do, or makes it do something. */
 final class ActionCommand {
     private static final int LOGS = 4, STONES = 8, IRON = 3;
+    private static final int BRIDGE = 16;
     /** How high it is lifted to show a clutch, when cheats are on. */
     private static final int LIFT = 24, OPEN_SKY_SEARCH = 8;
 
@@ -95,6 +96,8 @@ final class ActionCommand {
                     : !strategy.hasAllForEyes() ? fail(source, "The speedrunner needs eyes of ender, or 6 blaze rods and 11 ender pearls to make them")
                     : start(source, brain, action, false, strategy::towardsEnd, tell);
             case CLUTCH -> clutch(source, bot, cheats, tell);
+            case GOD_BRIDGE -> brain.hands.spareBlocks() < BRIDGE ? fail(source, "He needs " + BRIDGE + " blocks for that")
+                    : start(source, brain, action, true, () -> new GodBridge(brain, bot.getDirection(), BRIDGE), tell);
             case HUNT -> {
                 int food = brain.foodPoints();
                 start(source, brain, action, false, () -> strategy.towardsFood(food), tell);

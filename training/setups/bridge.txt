@@ -1,0 +1,5 @@
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 420 -660 480 -620
+give Speedrunner cobblestone 64
+fill 430 150 -641 432 150 -639 stone
+tp Speedrunner 431.5 151 -639.5 -90 0

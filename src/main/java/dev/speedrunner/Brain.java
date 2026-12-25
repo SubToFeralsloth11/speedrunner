@@ -1066,6 +1066,11 @@ final class Brain {
     }
 
     private void aim(Memory memory) {
+        double[] steady = hands.steadyView();
+        if (steady != null) {
+            mouse.follow(bot, steady[0], steady[1]);
+            return;
+        }
         if (hands.focus() != null) {
             turnTo(yawTo(hands.focus()), pitchTo(hands.focus()), hands.slack());
             return;

@@ -12,7 +12,7 @@ final class Mouse {
     private static final double COUNT = 0.15;
     /** Median ticks per flick for turns of these many degrees; the slow quarter takes about 1.5 times as long. */
     private static final double[] ANGLES = {3, 6, 17, 37, 70, 130, 250}, TICKS = {1, 2, 4, 5, 6, 8, 14};
-    private static final double RESTART_ANGLE = 25;
+    private static final double RESTART_ANGLE = 25, MOST_FOLLOW = 20;
 
     private final RandomSource random = RandomSource.create();
     private double flickYaw, flickPitch, aimedYaw, aimedPitch;
@@ -37,6 +37,14 @@ final class Mouse {
             turnYaw = random.nextGaussian() * 0.3;
             turnPitch = random.nextGaussian() * 0.15;
         }
+        bot.setYRot((float) (bot.getYRot() + Math.round(turnYaw / COUNT) * COUNT));
+        bot.setXRot((float) Mth.clamp(bot.getXRot() + Math.round(turnPitch / COUNT) * COUNT, -90, 90));
+    }
+
+    /** Follows a view that hardly changes, count by count. Only big turns take several ticks. */
+    void follow(BotPlayer bot, double yaw, double pitch) {
+        flickLength = 0;
+        double turnYaw = Mth.clamp(Mth.wrapDegrees(yaw - bot.getYRot()), -MOST_FOLLOW, MOST_FOLLOW), turnPitch = Mth.clamp(pitch - bot.getXRot(), -MOST_FOLLOW, MOST_FOLLOW);
         bot.setYRot((float) (bot.getYRot() + Math.round(turnYaw / COUNT) * COUNT));
         bot.setXRot((float) Mth.clamp(bot.getXRot() + Math.round(turnPitch / COUNT) * COUNT, -90, 90));
     }
