@@ -8,4 +8,4 @@ give Speedrunner shield
 item replace entity Speedrunner armor.chest with iron_chestplate
 item replace entity Speedrunner armor.legs with iron_leggings
 give Speedrunner blaze_rod 6
-execute in minecraft:the_nether run spreadplayers 46 19 0 12 under 100 false Speedrunner
+execute in minecraft:the_nether run spreadplayers 92 34 0 6 under 100 false Speedrunner

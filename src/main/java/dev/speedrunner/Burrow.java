@@ -26,7 +26,7 @@ final class Burrow extends Activity {
     private static final double SEEN_FROM = 48;
     /** How many it takes on at once. */
     private static final int ENOUGH = 2;
-    private static final int LURE_TICKS = 700, NOBODY_CAME = 700, AFTER_THE_LAST = 60;
+    private static final int LURE_TICKS = 1200, NOBODY_CAME = 700, AFTER_THE_LAST = 60;
 
     private enum Phase { DIG, LURE, WAIT }
 
@@ -167,8 +167,7 @@ final class Burrow extends Activity {
             uses += IN_VAIN; // new ones keep coming, but not everywhere
             return State.DONE;
         }
-        // On the first step its eyes are just above the ground, and it is gone quickly.
-        if (!stand(step(1), memory)) return State.BUSY;
+        if (!stand(start, memory)) return State.BUSY;
         EnderMan next = null;
         for (Memory.Sighting sighting : memory.creatures().values()) {
             if (sighting.type() != EntityTypes.ENDERMAN || !(brain.visible(sighting) instanceof EnderMan enderman) || !enderman.isAlive() || enderman.isCreepy()) continue;

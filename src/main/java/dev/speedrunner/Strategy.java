@@ -21,7 +21,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, CLOSE_TO_PLACE = 60, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
@@ -337,7 +337,14 @@ final class Strategy {
         if (pickUp != null) return pickUp;
         long close = memory.creatures().values().stream().filter(sighting -> sighting.type() == EntityTypes.ENDERMAN && sighting.pos().distanceTo(brain.bot.position()) < ENDERMEN_RANGE
                 && brain.bot.level().getGameTime() - sighting.tick() < SEEN_LATELY).count();
-        if (close > 0 || brain.burrow() != null && brain.burrow().isGood()) {
+        // Where it knows there are always some, it does not have to see them first.
+        boolean there = brain.knows(Landmarks.WARPED) && brain.landmark() == null;
+        BlockPos place = brain.landmark();
+        if (place != null) {
+            boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), CLOSE_TO_PLACE);
+            return near ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, brain.failures() > 0);
+        }
+        if (close > 0 || there && brain.burrow() == null || brain.burrow() != null && brain.burrow().isGood()) {
             Burrow burrow = Burrow.near(brain);
             if (burrow != null) return burrow;
             brain.note("  sees " + close + " endermen, but there is no place for a burrow");

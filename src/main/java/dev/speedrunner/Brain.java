@@ -231,7 +231,9 @@ final class Brain {
         String name = strategy.headingFor();
         BlockPos place = name == null ? null : landmarks.find(name);
         if (place == null || reached("at the " + name)) return null;
-        if (place.atY(bot.getBlockY()).closerThan(bot.blockPosition(), THERE)) {
+        // In the Nether one place can be far above another.
+        boolean level = bot.level().dimension() != Level.NETHER || !name.equals(Landmarks.WARPED) || Math.abs(place.getY() - bot.getBlockY()) < THERE;
+        if (level && place.atY(bot.getBlockY()).closerThan(bot.blockPosition(), THERE)) {
             reach("at the " + name);
             return null;
         }
