@@ -46,6 +46,10 @@ enum Want {
     BLAZE_POWDER(is(Items.BLAZE_POWDER)),
     ENDER_EYE(is(Items.ENDER_EYE)),
     SNOWBALL(is(Items.SNOWBALL)),
+    STONE_SHOVEL(is(Items.STONE_SHOVEL)),
+    SHEARS(is(Items.SHEARS)),
+    CARVED_PUMPKIN(is(Items.CARVED_PUMPKIN)),
+    BED(stack -> stack.is(ItemTags.BEDS)),
     IRON_HELMET(is(Items.IRON_HELMET)),
     IRON_CHESTPLATE(is(Items.IRON_CHESTPLATE)),
     IRON_LEGGINGS(is(Items.IRON_LEGGINGS)),
@@ -89,6 +93,8 @@ enum Want {
         BUCKET.craft(1, "I I", " I ");
         FLINT.source = block -> block == Blocks.GRAVEL;
         FLINT_AND_STEEL.craft(1, "IF");
+        STONE_SHOVEL.craft(1, "C", "S", "S");
+        SHEARS.craft(1, " I", "I ");
         BLAZE_POWDER.craft(2, "R");
         ENDER_EYE.craft(1, "BE");
         SHIELD.craft(1, "PIP", "PPP", " P ");

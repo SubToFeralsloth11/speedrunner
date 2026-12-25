@@ -18,9 +18,9 @@ import java.util.Map;
  * what is really there it still has to see. Other worlds have none.
  */
 final class Landmarks {
-    static final String VILLAGE = "village", SPAWNER = "spawner", WARPED = "warped", STRONGHOLD = "stronghold", EYES = "eyes";
+    static final String VILLAGE = "village", SPAWNER = "spawner", WARPED = "warped", STRONGHOLD = "stronghold", EYES = "eyes", SNOW = "snow";
 
-    private static final Block[] BLOCKS = {Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.GRAVEL, Blocks.LAVA, Blocks.WATER, Blocks.GOLD_ORE, Blocks.CHEST};
+    private static final Block[] BLOCKS = {Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.GRAVEL, Blocks.LAVA, Blocks.WATER, Blocks.GOLD_ORE, Blocks.CHEST, Blocks.BED.white(), Blocks.PUMPKIN};
 
     private final Map<String, List<BlockPos>> places = new HashMap<>();
     private final Map<BlockPos, Block> blocks = new HashMap<>();
@@ -29,7 +29,7 @@ final class Landmarks {
     Landmarks(long seed) {
         try (InputStream file = Landmarks.class.getResourceAsStream("/routes/" + seed + ".txt")) {
             if (file == null) return;
-            List<String> kinds = List.of("iron", "coal", "gravel", "lava", "water", "gold", "chest");
+            List<String> kinds = List.of("iron", "coal", "gravel", "lava", "water", "gold", "chest", "bed", "pumpkin");
             for (String line : new String(file.readAllBytes(), StandardCharsets.UTF_8).split("\n")) {
                 String[] words = line.trim().split(" ");
                 if (words.length != 4) continue;

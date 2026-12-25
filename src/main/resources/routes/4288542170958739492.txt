@@ -5,6 +5,17 @@ warped 110 87 21
 warped 88 88 49
 stronghold 312 22 1379
 eyes 313 22 1381
+snow 888 68 2020
+bed 244 71 388
+bed 243 69 401
+bed 243 68 450
+bed 244 72 448
+bed 262 72 387
+bed 270 70 388
+bed 257 68 438
+pumpkin 273 71 378
+pumpkin 273 71 379
+pumpkin 274 71 378
 avoid 154 64 366
 avoid 160 65 364
 avoid 162 65 339

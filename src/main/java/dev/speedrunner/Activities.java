@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -58,7 +59,9 @@ final class Activities {
         State tick() {
             Memory memory = brain.memory();
             byte kind = memory.kind(pos.getX(), pos.getY(), pos.getZ());
-            if (kind == Cells.OPEN || kind == Cells.WATER) return State.DONE;
+            // A thin layer of snow does not get in the way, but it is there.
+            boolean snow = Cells.state(memory.cell(pos.getX(), pos.getY(), pos.getZ())).is(Blocks.SNOW);
+            if ((kind == Cells.OPEN || kind == Cells.WATER) && !snow) return State.DONE;
             return switch (brain.walker.go(new Goals.Reach(pos), true, memory)) {
                 case MOVING -> State.BUSY;
                 case BLOCKED -> State.FAILED;
@@ -427,6 +430,87 @@ final class Activities {
         @Override
         public String toString() {
             return "rest";
+        }
+    }
+
+    /** Straight to a place far away that it knows, also through water. Something in the way it goes around. */
+    static final class Travel extends Activity {
+        private static final int LEG = 56, TOP = 24;
+
+        private final Route.Goal goal;
+        private final BlockPos place;
+        private final boolean digs;
+
+        Travel(Brain brain, BlockPos place) {
+            super(brain);
+            Vec3 way = Vec3.atCenterOf(place).subtract(brain.bot.position()).multiply(1, 0, 1);
+            double far = Math.min(LEG, way.length());
+            int failures = brain.failures();
+            // Every time it does not work a little more to the side, once left and once right.
+            if (failures > 0) way = way.yRot((float) Math.toRadians((failures % 2 == 0 ? 1 : -1) * Math.min(100, 25 * ((failures + 1) / 2))));
+            BlockPos leg = BlockPos.containing(brain.bot.position().add(way.normalize().scale(far)));
+            digs = failures > 1;
+            // With digging it would end up in a tunnel, so then it has to stay near the surface.
+            goal = digs ? new Goals.Level(leg.getX(), leg.getZ(), Math.max(63, brain.bot.getBlockY()), 8) : new Goals.Towards(leg.getX(), leg.getZ(), brain.surfaceHeight() + TOP, 8);
+            this.place = place;
+        }
+
+        @Override
+        int limit() {
+            return 700;
+        }
+
+        @Override
+        State tick() {
+            return switch (brain.walker.go(goal, digs, brain.memory())) {
+                case MOVING -> State.BUSY;
+                case ARRIVED -> State.DONE;
+                case BLOCKED -> State.FAILED;
+            };
+        }
+
+        @Override
+        public String toString() {
+            return "travel to " + place.toShortString();
+        }
+    }
+
+    /** Cuts a face into a pumpkin with shears. */
+    static final class Carve extends Activity {
+        private final BlockPos pumpkin;
+
+        Carve(Brain brain, BlockPos pumpkin) {
+            super(brain);
+            this.pumpkin = pumpkin;
+        }
+
+        @Override
+        int limit() {
+            return 2400;
+        }
+
+        @Override
+        State tick() {
+            return switch (brain.walker.go(new Goals.Reach(pumpkin), true, brain.memory())) {
+                case MOVING -> State.BUSY;
+                case BLOCKED -> State.FAILED;
+                case ARRIVED -> {
+                    if (!brain.hands.select(Want.SHEARS.matches) || brain.hands.interact(pumpkin) == Hands.Result.FAILED) yield State.FAILED;
+                    BlockState state = brain.bot.level().getBlockState(pumpkin);
+                    brain.memory().remember(pumpkin.getX(), pumpkin.getY(), pumpkin.getZ(), state);
+                    yield state.is(Blocks.PUMPKIN) ? State.BUSY : State.DONE;
+                }
+            };
+        }
+
+        @Override
+        void failed() {
+            brain.skip(pumpkin);
+        }
+
+        @Override
+        public String toString() {
+            return "carve the pumpkin at " + pumpkin.toShortString();
         }
     }
 

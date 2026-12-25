@@ -16,6 +16,23 @@ final class Stronghold {
         return memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.END_PORTAL_FRAME, pos -> brain.isSkipped(pos) || hasEye(memory, BlockPos.of(pos)));
     }
 
+    /** The middle of the frame once every part that it knows has an eye, or null. From below it does not see that it is open. */
+    static BlockPos opened(Brain brain) {
+        Memory memory = brain.memory();
+        BlockPos frame = memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.END_PORTAL_FRAME, pos -> false);
+        if (frame == null) return null;
+        int parts = 0, x = 0, z = 0;
+        for (BlockPos pos : BlockPos.betweenClosed(frame.offset(-4, 0, -4), frame.offset(4, 0, 4))) {
+            BlockState state = Cells.state(memory.cell(pos.getX(), pos.getY(), pos.getZ()));
+            if (!state.is(Blocks.END_PORTAL_FRAME)) continue;
+            if (!hasEye(memory, pos)) return null;
+            parts++;
+            x += pos.getX();
+            z += pos.getZ();
+        }
+        return parts < 12 ? null : new BlockPos(Math.round(x / 12f), frame.getY(), Math.round(z / 12f));
+    }
+
     private static boolean hasEye(Memory memory, BlockPos pos) {
         BlockState state = Cells.state(memory.cell(pos.getX(), pos.getY(), pos.getZ()));
         return state.hasProperty(EndPortalFrameBlock.HAS_EYE) && state.getValue(EndPortalFrameBlock.HAS_EYE);
@@ -66,7 +83,7 @@ final class Stronghold {
 
     /** Jumps into the portal. */
     static final class StepIn extends Activity {
-        private static final double CLOSE = 3;
+        private static final double CLOSE = 3, ON_THE_FRAME = -0.2;
 
         private final BlockPos portal;
 
@@ -83,6 +100,8 @@ final class Stronghold {
         @Override
         State tick() {
             Vec3 way = Vec3.atCenterOf(portal).subtract(brain.bot.position());
+            // From next to the frame it has to get on top of that first.
+            if (way.y > ON_THE_FRAME) return brain.walker.go(new Goals.Near(portal.above(), 2.4), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             if (way.horizontalDistance() > CLOSE || Math.abs(way.y) > CLOSE) {
                 return brain.walker.go(new Goals.Near(portal, CLOSE), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             }

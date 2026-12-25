@@ -3,9 +3,12 @@ package dev.speedrunner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 
@@ -39,7 +42,10 @@ final class Strategy {
     static final int KNOWN_RODS = 6, KNOWN_PEARLS = 11;
     private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 5, CLOSE_TO_LAVA = 16, WATCH_OFTEN = 12;
 
+    private static final int BEDS = 6, SNOWBALLS = 32, SUPPLIES_RANGE = 170, SUPPLIES_TICKS = 18000, UNDER_THE_SEA = 48;
+
     private final Brain brain;
+    private int suppliesSince = -1;
     private int digSide, foodSearch, foodSince = -1, watched;
 
     Strategy(Brain brain) {
@@ -376,7 +382,7 @@ final class Strategy {
     /** The kind of landmark that what it is after now is at, or null. */
     String headingFor() {
         if (brain.bot.level().dimension() == Level.NETHER) return brain.count(Want.BLAZE_ROD) < rods() ? Landmarks.SPAWNER : Landmarks.WARPED;
-        if (hasAllForEyes()) return Landmarks.STRONGHOLD;
+        if (hasAllForEyes()) return needsSnowballs() ? Landmarks.SNOW : Landmarks.STRONGHOLD;
         return brain.bot.getBlockY() > brain.surfaceHeight() - 12 && !brain.reached("early game done") ? Landmarks.VILLAGE : null;
     }
 
@@ -405,6 +411,45 @@ final class Strategy {
         return brain.count(Want.ENDER_EYE) > 0 || brain.count(Want.ENDER_PEARL) >= pearls() && powder >= pearls() || brain.reached("End portal found");
     }
 
+    /** What it needs for the dragon, in a world where it knows where that is. Null when it has it all, or it takes too long. */
+    private Activity supplies(Memory memory) {
+        if (brain.reached("End portal found") || brain.bot.getBlockY() < UNDER_THE_SEA) return null;
+        if (suppliesSince < 0) suppliesSince = brain.bot.tickCount;
+        if (brain.bot.tickCount - suppliesSince > SUPPLIES_TICKS) return null;
+        BlockPos at = brain.bot.blockPosition();
+        Activity pickUp = pickUp(memory);
+        if (pickUp != null) return pickUp;
+        boolean disguised = brain.bot.getItemBySlot(EquipmentSlot.HEAD).is(Items.CARVED_PUMPKIN) || brain.count(Want.CARVED_PUMPKIN) > 0;
+        if (!disguised && (brain.count(Want.SHEARS) > 0 || brain.count(Want.IRON) >= 2)) {
+            BlockPos carved = memory.findLandmark(at, block -> block == Blocks.CARVED_PUMPKIN, brain::isSkipped);
+            if (carved != null && carved.closerThan(at, VILLAGE_RANGE)) return new Activities.Mine(brain, carved);
+            BlockPos pumpkin = memory.findLandmark(at, block -> block == Blocks.PUMPKIN, brain::isSkipped);
+            if (pumpkin != null && pumpkin.closerThan(at, SUPPLIES_RANGE)) {
+                Activity shears = obtain(Want.SHEARS, 1);
+                return shears != null ? shears : new Activities.Carve(brain, pumpkin);
+            }
+        }
+        if (brain.count(Want.BED) < BEDS) {
+            BlockPos bed = memory.findLandmark(at, block -> block.defaultBlockState().is(BlockTags.BEDS), brain::isSkipped);
+            if (bed != null && bed.closerThan(at, SUPPLIES_RANGE)) return new Activities.Mine(brain, bed);
+        }
+        if (!needsSnowballs()) {
+            if (brain.count(Want.SNOWBALL) >= SNOWBALLS) brain.reach("supplies");
+            return null;
+        }
+        Activity shovel = obtain(Want.STONE_SHOVEL, 1);
+        if (shovel != null) return shovel;
+        BlockPos snow = memory.findNearby(at, 24, state -> state.is(Blocks.SNOW), brain::isSkipped);
+        if (snow != null) return new Activities.Mine(brain, snow);
+        BlockPos place = brain.place(Landmarks.SNOW);
+        return place.atY(at.getY()).closerThan(at, CLOSE_TO_ROOM) ? new Activities.Explore(brain, null, brain.failures() > 0) : new Activities.Travel(brain, place);
+    }
+
+    private boolean needsSnowballs() {
+        return brain.knows(Landmarks.SNOW) && brain.count(Want.SNOWBALL) < SNOWBALLS && !brain.reached("supplies") && !brain.reached("End portal found")
+                && (suppliesSince < 0 || brain.bot.tickCount - suppliesSince <= SUPPLIES_TICKS);
+    }
+
     /** The next step towards the End. Null once it is there. */
     Activity towardsEnd() {
         if (brain.bot.level().dimension() == Level.END) return null;
@@ -414,6 +459,8 @@ final class Strategy {
         int eyes = Math.min(brain.count(Want.ENDER_PEARL), brain.count(Want.BLAZE_ROD) * 2 + brain.count(Want.BLAZE_POWDER));
         if (eyes > 0) return obtain(Want.ENDER_EYE, brain.count(Want.ENDER_EYE) + eyes);
         brain.reach("eyes of ender");
+        Activity supplies = supplies(memory);
+        if (supplies != null) return supplies;
         BlockPos portal = memory.findLandmark(at, block -> block == Blocks.END_PORTAL, brain::isSkipped);
         if (portal != null) return new Stronghold.StepIn(brain, portal);
         // Silverfish keep coming out of it.
@@ -421,6 +468,8 @@ final class Strategy {
         if (frame != null) brain.reach("End portal found");
         if (spawner != null && frame != null && spawner.closerThan(frame, 12)) return new Activities.Mine(brain, spawner);
         if (frame != null) return new Stronghold.PutEye(brain, frame);
+        BlockPos open = Stronghold.opened(brain);
+        if (open != null) return new Stronghold.StepIn(brain, open);
         if (brain.reached("End portal found")) {
             // The ones it left out before.
             brain.retry();
@@ -428,7 +477,7 @@ final class Strategy {
         }
         BlockPos room = brain.place(Landmarks.STRONGHOLD);
         if (room == null) return new Activities.Explore(brain, null, brain.failures() > 0);
-        if (!room.atY(at.getY()).closerThan(at, CLOSE_TO_ROOM)) return new Activities.Explore(brain, null, brain.failures() > 0);
+        if (!room.atY(at.getY()).closerThan(at, CLOSE_TO_ROOM)) return new Activities.Travel(brain, room);
         if (brain.failures() > 0) {
             // Water or something else is in the way here, so it starts from another side.
             double angle = Math.PI * 0.7 * digSide++;
