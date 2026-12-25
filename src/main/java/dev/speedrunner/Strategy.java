@@ -236,6 +236,12 @@ final class Strategy {
             if (food != null) return food;
         }
         PortalSite site = brain.portal();
+        BlockPos lit = site != null ? null : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.NETHER_PORTAL, brain::isSkipped);
+        if (lit != null && lit.closerThan(brain.bot.blockPosition(), VILLAGE_RANGE)) {
+            // One that somebody else built is just as good.
+            Activity ready = getReady();
+            return ready != null ? ready : new Stronghold.GoBack(brain, lit);
+        }
         if (site != null && level.getBlockState(site.inside().getFirst()).is(Blocks.NETHER_PORTAL)) {
             Activity ready = getReady();
             return ready != null ? ready : new Casting.StepIn(brain, site);

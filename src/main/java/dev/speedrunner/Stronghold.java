@@ -137,7 +137,14 @@ final class Stronghold {
                 brain.walker.legs.stay(Vec3.atBottomCenterOf(brain.bot.blockPosition()));
                 return State.BUSY;
             }
-            return brain.walker.go(new Goals.At(portal), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+            // The last step it has to take by itself: no route leads into a portal.
+            Vec3 way = Vec3.atBottomCenterOf(portal).subtract(brain.bot.position());
+            if (way.horizontalDistance() < 2.3 && Math.abs(way.y) < 1.3) {
+                brain.hands.lookAt(Vec3.atCenterOf(portal), 5);
+                brain.walker.legs.push(way.multiply(1, 0, 1).normalize(), false, way.y > 0.5);
+                return State.BUSY;
+            }
+            return brain.walker.go(new Goals.Near(portal, 2), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
         }
 
         @Override

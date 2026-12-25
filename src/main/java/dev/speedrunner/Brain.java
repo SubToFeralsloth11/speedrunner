@@ -339,7 +339,7 @@ final class Brain {
      * Hurt in the Nether, it goes back through its portal, where nothing follows, to eat and heal. Says whether it is on its way.
      */
     private boolean goHome(Memory memory) {
-        if (bot.level().dimension() != Level.NETHER || portalThere == null || portal == null) return false;
+        if (bot.level().dimension() != Level.NETHER || portalThere == null) return false;
         // Every second it still burns costs another point.
         if (bot.getHealth() - bot.getRemainingFireTicks() / 20f < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) goingHome = true;
         if (bot.getHealth() >= READY_AGAIN) goingHome = false;
