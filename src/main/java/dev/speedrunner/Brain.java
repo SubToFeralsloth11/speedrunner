@@ -824,6 +824,12 @@ final class Brain {
         }
         foe = worst;
         if (worst == null) return false;
+        if (worst instanceof EnderMan && shelter != null && shelter.isClose()) {
+            // Back to where they cannot follow it.
+            drop();
+            activity = Shelter.near(this);
+            return false;
+        }
         if (activity instanceof Activities.Hunt == false) drop();
         boolean slow = SLOW.contains(worst.getType());
         boolean weak = slow && bot.getHealth() < 7 || !(worst instanceof Creeper) && count(Want::isWeapon) == 0 && bot.getHealth() < 12;

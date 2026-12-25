@@ -19,11 +19,13 @@ final class Shelter extends Activity {
     static final int BLOCKS = 14;
     private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60, CLOSE = 12;
+    /** How long they stay angry at most. */
+    private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17;
 
     private final BlockPos middle;
-    private int since, lastSeen, lastClose;
+    private int since, lastSeen, lastClose, lastAngry = -CALM;
     private boolean built;
 
     private Shelter(Brain brain, BlockPos middle) {
@@ -36,6 +38,7 @@ final class Shelter extends Activity {
         Shelter last = brain.shelter();
         if (last != null && last.isGood()) {
             Shelter again = new Shelter(brain, last.middle);
+            again.built = last.built && again.isWhole();
             brain.shelter(again);
             return again;
         }
@@ -100,6 +103,7 @@ final class Shelter extends Activity {
 
     @Override
     State tick() {
+        if (built && !isWhole()) return State.DONE; // blown up
         if (built) return hunt();
         if (ticks() > BUILDING) return State.FAILED;
         State state = build();
@@ -108,6 +112,16 @@ final class Shelter extends Activity {
         since = lastSeen = lastClose = ticks();
         brain.note("  under its roof");
         return State.BUSY;
+    }
+
+    private boolean isWhole() {
+        for (int[] roof : ROOF) if (!isFull(middle.offset(roof[0], HEIGHT, roof[1]))) return false;
+        return true;
+    }
+
+    /** Whether it can still get back under it when something attacks it. */
+    boolean isClose() {
+        return built && middle.closerThan(brain.bot.blockPosition(), CLOSE) && isWhole();
     }
 
     private boolean isFull(BlockPos pos) {
@@ -187,6 +201,7 @@ final class Shelter extends Activity {
             else if (brain.visible(sighting) != null && brain.bot.hasLineOfSight(enderman) && (next == null || enderman.distanceTo(brain.bot) < next.distanceTo(brain.bot))) next = enderman;
         }
         if (close != null || next != null || angry > 0) lastSeen = ticks();
+        if (angry > 0) lastAngry = ticks();
         if (close != null) {
             lastClose = ticks();
             brain.hands.select(Want::isWeapon);
@@ -202,9 +217,11 @@ final class Shelter extends Activity {
             return State.BUSY;
         }
         // What they dropped, once there is nobody around.
-        if (angry == 0 && brain.strategy().seesPearl()) return State.DONE;
+        if (ticks() - lastAngry > GONE && brain.strategy().seesPearl()) return State.DONE;
         if (next != null && angry < AT_ONCE && !hurt) brain.hands.lookAt(next.getEyePosition(), 0.2);
         else brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation(4, (ticks() - since) * 4)), 8);
+        // One that teleported away comes back as long as it is angry.
+        if (ticks() - lastAngry < CALM && ticks() - lastClose < NONE_COMES) return State.BUSY;
         // It may see some that cannot get here.
         if (ticks() - lastSeen < NOBODY && ticks() - lastClose < NONE_COMES) return State.BUSY;
         brain.huntElsewhere();
