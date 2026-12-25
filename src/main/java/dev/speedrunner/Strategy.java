@@ -101,6 +101,9 @@ final class Strategy {
         if (buckets < BUCKETS) return obtain(Want.BUCKET, brain.count(Want.BUCKET) + BUCKETS - buckets);
         Activity shield = obtain(Want.SHIELD, 1);
         if (shield != null) return shield;
+        for (Want piece : new Want[] {Want.IRON_CHESTPLATE, Want.IRON_LEGGINGS}) {
+            if (needsPiece(piece)) return obtain(piece, 1);
+        }
         Activity fire = obtain(Want.FLINT_AND_STEEL, 1);
         if (fire != null) return fire;
         if (brain.count(Want.WATER_BUCKET) == 0) {
@@ -346,7 +349,8 @@ final class Strategy {
     }
 
     private int ironNeeded() {
-        return Math.max(0, BUCKETS - buckets()) * 3 + (needsIronPickaxe() ? 3 : 0) + (brain.count(Want.SHIELD) == 0 ? 1 : 0) + (brain.count(Want.FLINT_AND_STEEL) == 0 ? 1 : 0);
+        return Math.max(0, BUCKETS - buckets()) * 3 + (needsIronPickaxe() ? 3 : 0) + (brain.count(Want.SHIELD) == 0 ? 1 : 0) + (brain.count(Want.FLINT_AND_STEEL) == 0 ? 1 : 0)
+                + (needsPiece(Want.IRON_CHESTPLATE) ? 8 : 0) + (needsPiece(Want.IRON_LEGGINGS) ? 7 : 0);
     }
 
     /** Only worth it when it is a long way down to the lava. */
@@ -354,6 +358,11 @@ final class Strategy {
         if (brain.count(Want.IRON_PICKAXE) > 0 || brain.reached("early game done")) return false;
         BlockPos lava = brain.memory().findLava(brain.bot.blockPosition().atY(brain.surfaceHeight()), brain::isSkipped);
         return lava == null || lava.getY() < 0;
+    }
+
+    /** Armor doubles how often it gets out of the Nether with something, but only where it knows of enough iron it is worth the time. */
+    private boolean needsPiece(Want piece) {
+        return brain.memory().isPractised() && brain.count(piece) == 0 && !brain.isWearing(piece) && !brain.reached("early game done");
     }
 
     private boolean needsIron() {
@@ -428,7 +437,7 @@ final class Strategy {
         Memory memory = brain.memory();
         BlockPos at = brain.bot.blockPosition();
         BlockPos target = want == Want.COBBLE ? memory.findNearby(at, 20, state -> want.source.test(state.getBlock()), brain::isSkipped)
-                : want == Want.RAW_IRON ? memory.findVein(at, want.source, brain::isSkipped) : memory.findLandmark(at, want.source, brain::isSkipped);
+                : want == Want.RAW_IRON ? memory.findVein(at, Math.max(1, ironNeeded() - brain.count(Want.IRON) - brain.count(Want.RAW_IRON)), want.source, brain::isSkipped) : memory.findLandmark(at, want.source, brain::isSkipped);
         if (target != null && target.distManhattan(at) < 160) return new Activities.Mine(brain, target);
         return switch (want) {
             case COBBLE -> digDown(at.getY() - 4, 600);

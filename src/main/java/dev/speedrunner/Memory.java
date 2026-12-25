@@ -40,8 +40,8 @@ public final class Memory {
     private static final int LAKE_DEPTH = 22, SEA = 61;
     /** What water in a cave costs more, in blocks to walk. */
     private static final int CAVE_WATER = 60;
-    /** How far the ores of one place are apart, and what it is worth to not find one alone. */
-    private static final double VEIN = 9, ALONE = 90;
+    /** How far the ores of one place are apart, and what going to the next place costs. */
+    private static final double VEIN = 9, NEXT_TRIP = 40;
     private static final int MAX_LANDMARKS = 20_000;
 
     /** Something that moves, where it was last seen. */
@@ -183,7 +183,7 @@ public final class Memory {
     }
 
     /** Like the last one, but rather goes a little farther to where there are several. */
-    BlockPos findVein(BlockPos from, Predicate<Block> what, LongPredicate skip) {
+    BlockPos findVein(BlockPos from, int need, Predicate<Block> what, LongPredicate skip) {
         List<BlockPos> all = new ArrayList<>();
         for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
             if (!what.test(entry.getValue()) || skip.test(entry.getLongKey())) continue;
@@ -198,7 +198,8 @@ public final class Memory {
             if (cost >= bestCost) continue;
             int around = 0;
             for (BlockPos other : all) if (other.closerThan(pos, VEIN)) around++;
-            cost += ALONE / around;
+            // With too few in one place there is another trip to make.
+            cost += (Math.max(1.0, (double) need / around) - 1) * NEXT_TRIP;
             if (cost < bestCost) {
                 bestCost = cost;
                 best = pos;

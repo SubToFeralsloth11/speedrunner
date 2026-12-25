@@ -11,6 +11,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Blaze;
@@ -757,6 +758,11 @@ final class Brain {
 
     int count(Want want) {
         return hands.count(want.matches);
+    }
+
+    boolean isWearing(Want piece) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) if (piece.matches.test(bot.getItemBySlot(slot))) return true;
+        return false;
     }
 
     int count(java.util.function.Predicate<ItemStack> what) {
