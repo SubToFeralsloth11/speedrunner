@@ -906,6 +906,15 @@ final class Activities {
             this.count = count;
         }
 
+        /** Goes back to furnaces it had to leave, and takes out what is in them. */
+        static Smelt again(Brain brain, List<BlockPos> left) {
+            Smelt smelt = new Smelt(brain, Want.RAW_IRON.matches, 8 * left.size());
+            smelt.furnaces.addAll(left);
+            smelt.wanted = left.size();
+            smelt.moveTo(left.getFirst());
+            return smelt;
+        }
+
         /** How many furnaces pay off for this many items. */
         static int furnacesFor(int items) {
             return Mth.clamp((items + 1) / 3, 1, MOST_FURNACES);
@@ -941,6 +950,7 @@ final class Activities {
                 for (int i = 0; i < share; i++) click(AbstractFurnaceMenu.INGREDIENT_SLOT, 1, ContainerInput.PICKUP);
                 click(ore.index, 0, ContainerInput.PICKUP);
                 loaded = input.getItem().getCount();
+                brain.filled(spot());
                 return State.BUSY;
             }
             if (!input.hasItem()) return State.FAILED;
@@ -966,7 +976,11 @@ final class Activities {
             if (menu.getSlot(AbstractFurnaceMenu.INGREDIENT_SLOT).hasItem()) return State.FAILED; // no room for it
             if (furnaces.size() < wanted) { // still filling them: this one stays empty
                 wanted = furnaces.size();
-                if (wanted == 0) return State.FAILED;
+                if (wanted == 0) {
+                    brain.emptied(spot());
+                    return State.FAILED;
+                }
+                brain.emptied(spot());
                 moveTo(furnaces.getFirst());
             }
             return State.BUSY;
@@ -990,6 +1004,7 @@ final class Activities {
                 click(AbstractFurnaceMenu.RESULT_SLOT, 0, ContainerInput.QUICK_MOVE);
                 return State.BUSY;
             }
+            brain.emptied(spot());
             if (++emptied >= furnaces.size()) return State.DONE;
             moveTo(furnaces.get(emptied));
             return State.BUSY;

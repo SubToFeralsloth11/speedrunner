@@ -12,6 +12,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 
+import java.util.List;
 import java.util.Comparator;
 import java.util.Set;
 
@@ -45,6 +46,8 @@ final class Strategy {
     private static final int AXES = 3, AXES_LEFT = 2, BEDS = 6, SNOWBALLS = 32, SUPPLIES_RANGE = 170, SUPPLIES_TICKS = 18000, UNDER_THE_SEA = 48;
 
     private final Brain brain;
+    private static final double LEFT_BEHIND = 48;
+
     private int suppliesSince = -1;
     private int digSide, foodSearch, foodSince = -1, watched;
 
@@ -100,6 +103,9 @@ final class Strategy {
             Activity village = village(memory);
             if (village != null) return village;
         }
+        // What it put in a furnace and had to leave there is closer than new ore.
+        List<BlockPos> left = brain.furnacesToEmpty(LEFT_BEHIND);
+        if (!left.isEmpty()) return Activities.Smelt.again(brain, left);
         int ironNeeded = ironNeeded(), iron = brain.count(Want.IRON), raw = brain.count(Want.RAW_IRON);
         if (iron < ironNeeded) {
             if (iron + raw < ironNeeded) return obtain(Want.RAW_IRON, ironNeeded - iron);

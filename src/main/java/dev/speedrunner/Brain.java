@@ -91,6 +91,9 @@ final class Brain {
     private final Map<ResourceKey<Level>, Memory> memories = new HashMap<>();
     private final Long2LongOpenHashMap skipped = new Long2LongOpenHashMap();
     private final Set<UUID> ignored = new HashSet<>();
+    /** Furnaces it filled and did not empty yet, and how often it went back to each. */
+    private final Map<BlockPos, Integer> furnaces = new LinkedHashMap<>();
+    private static final int MOST_RETURNS = 3;
     private final Set<UUID> missed = new HashSet<>();
     private final Map<String, Integer> milestones = new LinkedHashMap<>();
     /** -Dspeedrunner.diary=true prints it. */
@@ -993,6 +996,23 @@ final class Brain {
 
     void ignore(UUID creature) {
         ignored.add(creature);
+    }
+
+    /** Something of its own is in this furnace now. */
+    void filled(BlockPos furnace) {
+        furnaces.putIfAbsent(furnace.immutable(), 0);
+    }
+
+    void emptied(BlockPos furnace) {
+        furnaces.remove(furnace);
+    }
+
+    /** The furnaces that still have something of its own in them, close enough to go back to. Counts the tries, so that it gives up on one it cannot get to. */
+    List<BlockPos> furnacesToEmpty(double range) {
+        furnaces.values().removeIf(tries -> tries >= MOST_RETURNS);
+        List<BlockPos> close = furnaces.keySet().stream().filter(pos -> pos.closerThan(bot.blockPosition(), range)).sorted(Comparator.comparingDouble(pos -> pos.distSqr(bot.blockPosition()))).toList();
+        for (BlockPos pos : close) furnaces.merge(pos, 1, Integer::sum);
+        return close;
     }
 
     /** Whether this is the first time that it did not get this. */
