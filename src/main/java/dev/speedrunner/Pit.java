@@ -17,9 +17,9 @@ import java.util.List;
  * above, and there the axe reaches them.
  */
 final class Pit extends Activity {
-    private static final int GETTING_IN = 900, NOBODY = 2400, QUIET = 30;
+    private static final int GETTING_IN = 900, NOBODY = 2400, QUIET = 50;
     private static final double REACH = 3.4, SEEN_FROM = 24;
-    private static final float FIT = 16;
+    private static final float FIT = 19;
 
     private final BlockPos bottom;
     private int since, lastSeen;
@@ -28,6 +28,10 @@ final class Pit extends Activity {
     private Pit(Brain brain, BlockPos bottom) {
         super(brain);
         this.bottom = bottom;
+    }
+
+    static Pit back(Brain brain) {
+        return new Pit(brain, brain.pit());
     }
 
     /** Null when there is no solid ground next to it. */
