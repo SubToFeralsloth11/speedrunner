@@ -60,6 +60,7 @@ final class DragonFight extends Activity {
     @Override
     State tick() {
         ServerLevel level = brain.bot.level();
+        brain.walker.clouds(level.getEntitiesOfClass(AreaEffectCloud.class, brain.bot.getBoundingBox().inflate(40)));
         EnderDragon dragon = level.getDragons().stream().filter(d -> d.dragonDeathTime == 0 && d.isAlive()).findFirst().orElse(null);
         if (ticks() % 100 == 0 && dragon != null) brain.note("  dragon " + Mth.ceil(dragon.getHealth()) + " health, " + dragon.getPhaseManager().getCurrentPhase().getPhase());
         if (brain.bot.position().multiply(1, 0, 1).length() > (arrived ? ISLAND : ARRIVED + 1)) return go(new Goals.Towards(0, 0, HIGHEST, ARRIVED));
@@ -181,7 +182,8 @@ final class DragonFight extends Activity {
     }
 
     private State go(Route.Goal goal) {
-        return brain.walker.go(goal, true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+        if (brain.walker.go(goal, true, brain.memory()) == Walker.Result.BLOCKED) brain.walker.stop(); // a cloud may be there for a while
+        return State.BUSY;
     }
 
     /** Out of the purple clouds, eating when it has to. */

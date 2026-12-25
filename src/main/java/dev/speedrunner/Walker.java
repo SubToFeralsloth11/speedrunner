@@ -3,6 +3,7 @@ package dev.speedrunner;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -26,6 +27,7 @@ final class Walker implements Route.Tools {
     final Legs legs;
     private final Long2LongOpenHashMap avoid = new Long2LongOpenHashMap();
 
+    private List<AreaEffectCloud> clouds = List.of();
     private Route.Goal goal;
     private Route.Step from;
     private Route.Step unknown;
@@ -45,6 +47,19 @@ final class Walker implements Route.Tools {
         legs = new Legs(bot);
     }
 
+    /** Clouds to go around, for this tick. */
+    void clouds(List<AreaEffectCloud> clouds) {
+        this.clouds = clouds;
+    }
+
+    private boolean isPoisoned(long pos) {
+        for (AreaEffectCloud cloud : clouds) {
+            double x = BlockPos.getX(pos) + 0.5 - cloud.getX(), z = BlockPos.getZ(pos) + 0.5 - cloud.getZ(), reach = cloud.getRadius() + 1.2;
+            if (x * x + z * z < reach * reach && Math.abs(BlockPos.getY(pos) - cloud.getY()) < 3) return true;
+        }
+        return false;
+    }
+
     /** For this tick, only over ground that is there. */
     void withoutBridges() {
         bridges = false;
@@ -52,6 +67,7 @@ final class Walker implements Route.Tools {
 
     void begin() {
         bridges = true;
+        clouds = List.of();
         if (!active && goal != null) stop();
         active = false;
     }
