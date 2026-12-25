@@ -1,6 +1,7 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -136,11 +137,12 @@ final class Activities {
 
     /** Goes after a creature and kills it. */
     static final class Hunt extends Activity {
-        private static final int SEARCH_TICKS = 30, DROP_TICKS = 26;
+        private static final int SEARCH_TICKS = 30, DROP_TICKS = 26, MOST_LIGHTING = 40;
+        private static final double LIGHT_REACH = 3.5;
 
         private final UUID id;
         private final String name;
-        private int searching, waited;
+        private int searching, waited, lighting;
         private Vec3 body;
 
         Hunt(Brain brain, Memory.Sighting prey) {
@@ -172,6 +174,7 @@ final class Activities {
                 body = prey.position();
                 return State.BUSY;
             }
+            if (entity instanceof Animal prey && setOnFire(prey)) return State.BUSY;
             if (entity instanceof LivingEntity prey && brain.fighter.fight(prey)) return State.BUSY;
             boolean hovers = last.type() == EntityTypes.BLAZE;
             if (hovers) brain.walker.withoutBridges();
@@ -184,6 +187,18 @@ final class Activities {
                     yield ++searching > SEARCH_TICKS ? State.FAILED : State.BUSY;
                 }
             };
+        }
+
+        /** An animal that burns when it dies drops its meat cooked. */
+        private boolean setOnFire(Animal prey) {
+            var level = brain.bot.level();
+            BlockPos feet = prey.blockPosition(), ground = feet.below();
+            if (lighting > MOST_LIGHTING || prey.isOnFire() || prey.isInWaterOrRain() || !prey.onGround() || prey.distanceTo(brain.bot) > LIGHT_REACH || feet.equals(brain.bot.blockPosition())
+                    || !level.getBlockState(feet).isAir() || !level.getBlockState(ground).isFaceSturdy(level, ground, Direction.UP) || !brain.hands.select(Want.FLINT_AND_STEEL.matches)) return false;
+            lighting++;
+            brain.walker.legs.stay(brain.bot.position());
+            brain.hands.interact(ground, Vec3.atCenterOf(ground).add(0, 0.5, 0));
+            return true;
         }
 
         @Override
