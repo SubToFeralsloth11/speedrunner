@@ -753,7 +753,7 @@ final class Activities {
         final void moveTo(BlockPos other) {
             if (other.equals(spot)) return;
             brain.bot.doCloseContainer();
-            side = null;
+            side = brain.stoodAt(other); // from there it worked before
             sides = 0;
             spot = other;
             placed = true;
@@ -914,11 +914,12 @@ final class Activities {
                 brain.emptied(furnace);
                 return State.DONE;
             }
-            Walker.Result there = brain.walker.go(closer ? new Goals.At(furnace) : new Goals.Reach(furnace), true, brain.memory());
+            BlockPos stood = brain.stoodAt(furnace);
+            Walker.Result there = brain.walker.go(!closer && stood != null ? new Goals.At(stood) : new Goals.Reach(furnace), true, brain.memory());
             if (there == Walker.Result.BLOCKED) return State.FAILED;
             if (there == Walker.Result.ARRIVED && brain.hands.dig(furnace, brain.memory()) == Hands.Result.FAILED) {
                 if (closer) return State.FAILED;
-                closer = true; // what is in front of it goes first
+                closer = true;
             }
             return State.BUSY;
         }

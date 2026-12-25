@@ -93,6 +93,7 @@ final class Brain {
     private final Set<UUID> ignored = new HashSet<>();
     /** Furnaces it filled and did not empty yet, and how often it went back to each. */
     private final Map<BlockPos, Integer> furnaces = new LinkedHashMap<>();
+    private final Map<BlockPos, BlockPos> stoodAt = new HashMap<>();
     private static final int MOST_RETURNS = 3;
     private final Set<UUID> missed = new HashSet<>();
     private final Map<String, Integer> milestones = new LinkedHashMap<>();
@@ -1001,10 +1002,17 @@ final class Brain {
     /** Something of its own is in this furnace now. */
     void filled(BlockPos furnace) {
         furnaces.putIfAbsent(furnace.immutable(), 0);
+        stoodAt.put(furnace.immutable(), BlockPos.containing(bot.position().add(0, 0.2, 0)));
     }
 
     void emptied(BlockPos furnace) {
         furnaces.remove(furnace);
+        stoodAt.remove(furnace);
+    }
+
+    /** Where it stood when it filled this furnace, or null. */
+    BlockPos stoodAt(BlockPos furnace) {
+        return stoodAt.get(furnace);
     }
 
     /** The furnaces that still have something of its own in them, close enough to go back to. Counts the tries, so that it gives up on one it cannot get to. */
