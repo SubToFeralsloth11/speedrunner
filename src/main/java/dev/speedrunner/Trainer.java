@@ -145,7 +145,7 @@ final class Trainer {
     private void takeNotes() {
         if (bot.level().dimension() != Level.OVERWORLD) return;
         bot.memory().worthTelling().forEach((pos, block) -> {
-            if (noted.add(pos)) System.out.println("[saw] " + (Want.RAW_IRON.source.test(block) ? "iron" : Want.COAL.source.test(block) ? "coal" : block == Blocks.GRAVEL ? "gravel" : block == Blocks.LAVA ? "lava" : "water")
+            if (noted.add(pos)) System.out.println("[saw] " + (Want.RAW_IRON.source.test(block) ? "iron" : Want.COAL.source.test(block) ? "coal" : Want.RAW_GOLD.source.test(block) ? "gold" : block == Blocks.GRAVEL ? "gravel" : block == Blocks.LAVA ? "lava" : "water")
                     + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         });
     }

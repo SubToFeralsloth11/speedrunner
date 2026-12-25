@@ -28,6 +28,9 @@ enum Want {
     FURNACE(is(Items.FURNACE)),
     RAW_IRON(is(Items.RAW_IRON)),
     IRON(is(Items.IRON_INGOT)),
+    RAW_GOLD(is(Items.RAW_GOLD)),
+    GOLD(is(Items.GOLD_INGOT)),
+    GOLDEN_BOOTS(is(Items.GOLDEN_BOOTS)),
     COAL(stack -> stack.is(ItemTags.COALS)),
     BUCKET(is(Items.BUCKET)),
     WATER_BUCKET(is(Items.WATER_BUCKET)),
@@ -69,6 +72,9 @@ enum Want {
         FURNACE.craft(1, "CCC", "C C", "CCC");
         RAW_IRON.source = block -> block == Blocks.IRON_ORE || block == Blocks.DEEPSLATE_IRON_ORE;
         RAW_IRON.tool = STONE_PICKAXE;
+        RAW_GOLD.source = block -> block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE;
+        RAW_GOLD.tool = IRON_PICKAXE;
+        GOLDEN_BOOTS.craft(1, "G G", "G G");
         COAL.source = block -> block == Blocks.COAL_ORE || block == Blocks.DEEPSLATE_COAL_ORE;
         COAL.tool = WOODEN_PICKAXE;
         BUCKET.craft(1, "I I", " I ");
@@ -102,6 +108,7 @@ enum Want {
             case 'C' -> COBBLE;
             case 'I' -> IRON;
             case 'F' -> FLINT;
+            case 'G' -> GOLD;
             default -> throw new IllegalArgumentException("ingredient " + letter);
         };
     }

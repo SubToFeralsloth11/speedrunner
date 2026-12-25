@@ -34,18 +34,24 @@ final class Activities {
 
     /** Digs one remembered block. What falls out is picked up separately. */
     static final class Mine extends Activity {
+        /** To get there, digging all the way. */
+        private static final int TICKS_PER_BLOCK = 30;
+
         private final BlockPos pos;
 
         private int swimming;
 
+        private final int limit;
+
         Mine(Brain brain, BlockPos pos) {
             super(brain);
             this.pos = pos;
+            limit = 1200 + pos.distManhattan(brain.bot.blockPosition()) * TICKS_PER_BLOCK;
         }
 
         @Override
         int limit() {
-            return 1200;
+            return limit;
         }
 
         @Override
@@ -491,8 +497,11 @@ final class Activities {
     /** Fills a bucket from a source it has seen. */
     static final class Fill extends Activity {
         private final BlockPos pos;
+        private static final int IN_THE_WAY = 12, TOO_LONG = 160;
+
         private final Want filled;
         private Vec3 shore;
+        private int blocked, trying;
 
         Fill(Brain brain, BlockPos pos, Want filled) {
             super(brain);
@@ -511,24 +520,50 @@ final class Activities {
             return switch (brain.walker.go(new Goals.Shore(pos), true, brain.memory())) {
                 case MOVING -> {
                     shore = null;
+                    blocked = 0;
                     yield State.BUSY;
                 }
                 case BLOCKED -> State.FAILED;
                 case ARRIVED -> {
-                    if (!brain.hands.select(Want.BUCKET.matches)) yield State.FAILED;
+                    if (blocked <= IN_THE_WAY && !brain.hands.select(Want.BUCKET.matches)) yield State.FAILED;
                     if (shore == null) shore = brain.bot.position();
                     brain.walker.legs.stay(shore); // a current may push it, even into lava
-                    Vec3 point = Vec3.atCenterOf(pos).add(0, 0.35, 0), eye = brain.bot.getEyePosition();
-                    brain.hands.lookAt(point, 2);
+                    Vec3 eye = brain.bot.getEyePosition(), point = nearestSource(eye);
+                    if (++trying > TOO_LONG) yield State.FAILED;
+                    brain.hands.lookAt(point, 1);
                     Vec3 end = eye.add(brain.bot.getViewVector(1).scale(Hands.REACH));
                     BlockHitResult hit = brain.bot.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, brain.bot));
                     if (hit.getType() != HitResult.Type.MISS) {
                         if (!brain.bot.level().getFluidState(hit.getBlockPos()).isEmpty()) brain.hands.use();
                         else if (hit.getBlockPos().equals(pos)) yield State.FAILED; // it has turned to stone
+                        else if (++blocked > IN_THE_WAY) {
+                            // Something is in the way. Above the pool it can be dug away, and beside it that would let it out.
+                            if (hit.getBlockPos().getY() <= pos.getY()) yield State.FAILED;
+                            if (brain.hands.dig(hit.getBlockPos().immutable(), brain.memory()) == Hands.Result.FAILED) yield State.FAILED;
+                        }
                     }
                     yield State.BUSY;
                 }
             };
+        }
+
+        /** Any source of the pool will do, so it takes the one it can see best. */
+        private Vec3 nearestSource(Vec3 eye) {
+            var level = brain.bot.level();
+            var fluid = level.getFluidState(pos).getType();
+            Vec3 best = Vec3.atCenterOf(pos).add(0, 0.35, 0);
+            double bestDistance = Double.MAX_VALUE;
+            for (BlockPos next : BlockPos.betweenClosed(BlockPos.containing(eye).offset(-4, -4, -4), BlockPos.containing(eye).offset(4, 1, 4))) {
+                if (!level.getFluidState(next).isSource() || level.getFluidState(next).getType() != fluid) continue;
+                Vec3 middle = Vec3.atCenterOf(next).add(0, 0.2, 0);
+                double distance = middle.distanceTo(eye);
+                if (distance >= bestDistance || distance > Hands.REACH - 0.3) continue;
+                BlockHitResult hit = level.clip(new ClipContext(eye, middle, ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, brain.bot));
+                if (hit.getType() == HitResult.Type.MISS || level.getFluidState(hit.getBlockPos()).getType() != fluid) continue;
+                best = middle;
+                bestDistance = distance;
+            }
+            return best;
         }
 
         @Override

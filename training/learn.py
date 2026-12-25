@@ -6,7 +6,7 @@ import sys
 
 folder, seed = sys.argv[1:]
 route = pathlib.Path(__file__).parent.parent / f"src/main/resources/routes/{seed}.txt"
-ORES = ("iron", "coal")
+ORES = ("iron", "coal", "gold")
 known = [line.split() for line in route.read_text().splitlines()]
 places = [line for line in known if line[0] not in (*ORES, "gravel", "lava", "water")]
 seen = collections.defaultdict(set)

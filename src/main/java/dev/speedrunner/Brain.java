@@ -458,9 +458,15 @@ final class Brain {
         }
         if (lastAir == null) return false;
         BlockPos ceiling = null;
+        AABB body = bot.getBoundingBox();
         for (int up = 1; up <= 5 && ceiling == null; up++) {
             BlockPos pos = bot.blockPosition().above(up);
             if (Route.blocks(memory().kind(pos.getX(), pos.getY(), pos.getZ()))) ceiling = pos;
+            // What its head bumps into may be beside that, or something it never saw.
+            if (pos.getY() < body.maxY - 0.1 || pos.getY() > body.maxY + 0.3) continue;
+            for (BlockPos over : BlockPos.betweenClosed(BlockPos.containing(body.minX, pos.getY(), body.minZ), BlockPos.containing(body.maxX, pos.getY(), body.maxZ))) {
+                if (ceiling == null && !bot.level().getBlockState(over).getCollisionShape(bot.level(), over).isEmpty()) ceiling = over.immutable();
+            }
         }
         // There may be water now where the air was, like in a tunnel under a lake. Then the only way is up, and it takes long.
         BlockPos air = BlockPos.containing(lastAir.add(0, bot.getEyeHeight(), 0));
@@ -468,9 +474,10 @@ final class Brain {
         if (bot.getAirSupply() > (flooded && ceiling != null ? PLENTY_OF_AIR : LITTLE_AIR)) return false;
         if (flooded || lastAir.distanceTo(bot.position()) < 0.8) {
             flooded = true;
-            boolean dig = ceiling != null && Vec3.atBottomCenterOf(ceiling).distanceTo(bot.getEyePosition()) < 3.5;
             // Standing on something it digs five times as fast as floating.
             boolean footing = Route.blocks(memory().kind(bot.getBlockX(), Mth.floor(bot.getY() - 0.2), bot.getBlockZ()));
+            // Without that it first floats up as far as it goes.
+            boolean dig = ceiling != null && ceiling.getY() - bot.getEyeY() < (footing ? 3.5 : 1.3);
             if (dig && !footing) hands.place(bot.blockPosition().below(), Hands::isSpare, memory());
             else if (dig) hands.dig(ceiling, memory());
             walker.legs.push(Vec3.ZERO, false, !dig);

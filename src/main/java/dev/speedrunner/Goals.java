@@ -88,6 +88,19 @@ final class Goals {
         }
     }
 
+    /** Up at this height, around somewhere. */
+    record Up(BlockPos around, int height) implements Route.Goal {
+        private static final double WIDE = 24;
+
+        public double ticksFrom(int x, int y, int z) {
+            return Math.max(0, height - y) * 3 * CLIMB + Math.max(0, across(x - around.getX(), z - around.getZ()) - WIDE * RUN);
+        }
+
+        public boolean reached(int x, int y, int z) {
+            return y >= height;
+        }
+    }
+
     /** Anywhere at this height or below. */
     record Down(int goalY) implements Route.Goal {
         public double ticksFrom(int x, int y, int z) {

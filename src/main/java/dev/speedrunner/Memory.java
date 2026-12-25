@@ -37,7 +37,11 @@ public final class Memory {
     /** 8 KB each. Beyond this the farthest places are forgotten, except their landmarks. */
     private static final int MAX_SECTIONS = 4096;
     private static final int FORGET_AT_ONCE = 512;
-    private static final int LAKE_DEPTH = 14;
+    private static final int LAKE_DEPTH = 22, SEA = 61;
+    /** What water in a cave costs more, in blocks to walk. */
+    private static final int CAVE_WATER = 60;
+    /** How far the ores of one place are apart, and what it is worth to not find one alone. */
+    private static final double VEIN = 9, ALONE = 90;
     private static final int MAX_LANDMARKS = 20_000;
 
     /** Something that moves, where it was last seen. */
@@ -178,6 +182,31 @@ public final class Memory {
         return best;
     }
 
+    /** Like the last one, but rather goes a little farther to where there are several. */
+    BlockPos findVein(BlockPos from, Predicate<Block> what, LongPredicate skip) {
+        List<BlockPos> all = new ArrayList<>();
+        for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
+            if (!what.test(entry.getValue()) || skip.test(entry.getLongKey())) continue;
+            BlockPos pos = BlockPos.of(entry.getLongKey());
+            if (!isWet(pos) && !isUnderWater(pos.getX(), pos.getY(), pos.getZ())) all.add(pos);
+        }
+        BlockPos best = null;
+        double bestCost = Double.MAX_VALUE;
+        for (BlockPos pos : all) {
+            double up = pos.getY() - from.getY();
+            double cost = Math.hypot(pos.getX() - from.getX(), pos.getZ() - from.getZ()) + Math.abs(up) * (up > 4 ? 3 : 1.5);
+            if (cost >= bestCost) continue;
+            int around = 0;
+            for (BlockPos other : all) if (other.closerThan(pos, VEIN)) around++;
+            cost += ALONE / around;
+            if (cost < bestCost) {
+                bestCost = cost;
+                best = pos;
+            }
+        }
+        return best;
+    }
+
     /** Under or next to water, where it cannot work. */
     boolean isWet(BlockPos pos) {
         for (Direction side : Direction.values()) {
@@ -223,12 +252,20 @@ public final class Memory {
     }
 
     BlockPos findWater(BlockPos from) {
+        return findWater(from, from);
+    }
+
+    /** The water with the shortest way over it to somewhere else. */
+    BlockPos findWater(BlockPos from, BlockPos to) {
         BlockPos best = null;
+        double bestCost = Double.MAX_VALUE;
         for (long key : water.values()) {
             BlockPos pos = BlockPos.of(key);
-            byte kind = kind(pos.getX(), pos.getY(), pos.getZ());
-            if (kind != Cells.WATER && (kind != Cells.UNKNOWN || !expected.contains(key)) || !isOpenOrExpected(pos)) continue;
-            if (best == null || pos.distSqr(from) < best.distSqr(from)) best = pos;
+            if (kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.WATER || !isOpenOrExpected(pos)) continue;
+            double cost = Math.sqrt(pos.distSqr(from)) + Math.sqrt(pos.distSqr(to)) + (pos.getY() < SEA ? CAVE_WATER : 0);
+            if (cost >= bestCost) continue;
+            best = pos;
+            bestCost = cost;
         }
         return best;
     }
@@ -241,11 +278,16 @@ public final class Memory {
         return above > 0 && above < LAKE_DEPTH;
     }
 
+    /** Whether it knows this world from earlier runs. */
+    boolean isPractised() {
+        return !expected.isEmpty();
+    }
+
     /** Something it saw in an earlier run of this world. */
     void expect(BlockPos pos, Block block) {
         expected.add(pos.asLong());
-        if (block == Blocks.WATER) water.put(SectionPos.asLong(pos.getX() >> 3, 0, pos.getZ() >> 3), pos.asLong());
-        else landmarks.put(pos.asLong(), block);
+        remember(pos.getX(), pos.getY(), pos.getZ(), block.defaultBlockState());
+        curiosity = null;
     }
 
     private boolean isOpenOrExpected(BlockPos pos) {
@@ -260,10 +302,14 @@ public final class Memory {
             Block block = entry.getValue();
             BlockPos pos = BlockPos.of(entry.getLongKey());
             if (expected.contains(entry.getLongKey())) continue;
-            if (Want.RAW_IRON.source.test(block) || Want.COAL.source.test(block) || block == Blocks.GRAVEL && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN
+            if (Want.RAW_IRON.source.test(block) || Want.COAL.source.test(block) || Want.RAW_GOLD.source.test(block) || block == Blocks.GRAVEL && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN
                     || block == Blocks.LAVA && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN) result.put(pos, block);
         }
-        for (long pos : water.values()) if (!expected.contains(pos)) result.put(BlockPos.of(pos), Blocks.WATER);
+        // Water in a cave is often the top of a flooded one.
+        for (long key : water.values()) {
+            BlockPos pos = BlockPos.of(key);
+            if (!expected.contains(key) && pos.getY() >= SEA && kind(pos.getX(), pos.getY() + 1, pos.getZ()) == Cells.OPEN) result.put(pos, Blocks.WATER);
+        }
         return result;
     }
 

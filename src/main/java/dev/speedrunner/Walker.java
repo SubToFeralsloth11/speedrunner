@@ -17,7 +17,7 @@ final class Walker implements Route.Tools {
     private static final int STARE_TICKS = 25;
     private static final int AVOID_TICKS = 600;
     private static final int SETTLE_TICKS = 40;
-    private static final int LAVA_HEIGHT = 12;
+    private static final int LAVA_HEIGHT = 12, KNOWN_LAVA_HEIGHT = -42;
     private static final float SAFE_HEALTH = 13;
     private static final int RETRY_TICKS = 10;
 
@@ -32,6 +32,12 @@ final class Walker implements Route.Tools {
     private int stared, settling;
     private int nextPlan;
     private boolean active, mayDig, bridges = true;
+    private Vec3 spot;
+    private int spotSince, lastGo, closestSince;
+    private Route.Goal closestTo;
+    private double closest;
+    /** Ticks on the same spot after which it is not getting there. */
+    private static final int NOWHERE = 240, NO_CLOSER = 800;
 
     Walker(BotPlayer bot, Hands hands) {
         this.bot = bot;
@@ -88,7 +94,8 @@ final class Walker implements Route.Tools {
     public int gambleAbove() {
         // Only when it can land in its own water.
         boolean canClutch = hands.count(Want.WATER_BUCKET.matches) > 0;
-        return canClutch && bot.level().dimension() != Level.NETHER && bot.getHealth() > SAFE_HEALTH ? LAVA_HEIGHT : Integer.MAX_VALUE;
+        int height = bot.brain().memory().isPractised() ? KNOWN_LAVA_HEIGHT : LAVA_HEIGHT;
+        return canClutch && bot.level().dimension() != Level.NETHER && bot.getHealth() > SAFE_HEALTH ? height : Integer.MAX_VALUE;
     }
 
     /** Has to be called every tick for as long as the bot should keep going. */
@@ -108,6 +115,27 @@ final class Walker implements Route.Tools {
                 legs.stop();
                 return Result.ARRIVED;
             }
+        }
+        // Planning anew over and over can keep it on one spot, busy but getting nowhere.
+        if (spot == null || spot.distanceTo(bot.position()) > 1.5 || bot.tickCount - lastGo > 5) {
+            spot = bot.position();
+            spotSince = bot.tickCount;
+        }
+        double left = goal.ticksFrom(bot.getBlockX(), bot.getBlockY(), bot.getBlockZ());
+        if (!goal.equals(closestTo) || left < closest - 5) {
+            closestTo = goal;
+            closest = left;
+            closestSince = bot.tickCount;
+        }
+        lastGo = bot.tickCount;
+        if (bot.tickCount - spotSince > NOWHERE || bot.tickCount - closestSince > NO_CLOSER) {
+            closestTo = null;
+            for (Route.Step step : new Route.Step[] {legs.nextStep(), unknown}) if (step != null) avoid.put(step.key(), bot.tickCount + AVOID_TICKS);
+            legs.stop();
+            unknown = null;
+            spot = null;
+            nextPlan = 0;
+            return Result.BLOCKED;
         }
         if (legs.stuck()) {
             Route.Step step = legs.nextStep();

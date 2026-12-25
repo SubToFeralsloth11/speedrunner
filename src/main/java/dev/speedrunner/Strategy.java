@@ -20,7 +20,7 @@ final class Strategy {
     private static final Set<EntityType<?>> PREY = Set.of(EntityTypes.COW, EntityTypes.PIG, EntityTypes.SHEEP, EntityTypes.MOOSHROOM, EntityTypes.RABBIT);
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
-    private static final int COBBLE_ENOUGH = 32;
+    private static final int COBBLE_ENOUGH = 16;
     private static final int FOOD_ENOUGH = 20, HUNGRY = 6;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
     private static final float HURT = 9;
@@ -46,6 +46,7 @@ final class Strategy {
     Activity next() {
         Memory memory = brain.memory();
         if (brain.bot.level().dimension() == Level.NETHER) return inNether();
+        if (brain.portal() != null) return towardsNether();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
 
@@ -84,6 +85,8 @@ final class Strategy {
             if (iron + raw < ironNeeded) return obtain(Want.RAW_IRON, ironNeeded - iron);
             return obtain(Want.IRON, ironNeeded);
         }
+        Activity pickaxe = obtain(Want.IRON_PICKAXE, 1);
+        if (pickaxe != null && !brain.reached("early game done")) return pickaxe;
         int buckets = buckets();
         if (buckets < BUCKETS) return obtain(Want.BUCKET, brain.count(Want.BUCKET) + BUCKETS - buckets);
         Activity shield = obtain(Want.SHIELD, 1);
@@ -91,8 +94,8 @@ final class Strategy {
         Activity fire = obtain(Want.FLINT_AND_STEEL, 1);
         if (fire != null) return fire;
         if (brain.count(Want.WATER_BUCKET) == 0) {
-            BlockPos water = memory.findWater(brain.bot.blockPosition());
-            return water != null ? new Activities.Fill(brain, water, Want.WATER_BUCKET) : surface();
+            BlockPos water = waterOnTheWay();
+            return water != null ? fetchWater(water) : surface();
         }
         brain.reach("early game done");
         return towardsNether();
@@ -139,12 +142,24 @@ final class Strategy {
         return hunt != null ? hunt : surface();
     }
 
+    private Activity fetchWater(BlockPos water) {
+        // Not from underneath, or the lake comes down its tunnel.
+        if (brain.bot.getBlockY() < water.getY() - 3) return new Activities.Go(brain, new Goals.Up(water, water.getY()), true, 4000, water);
+        return new Activities.Fill(brain, water, Want.WATER_BUCKET);
+    }
+
+    /** The best place to fill the bucket when it goes to the lava after that. */
+    private BlockPos waterOnTheWay() {
+        BlockPos at = brain.bot.blockPosition(), lava = brain.memory().findLava(at, brain::isSkipped);
+        return brain.memory().findWater(at, lava == null ? at : lava);
+    }
+
     Activity towardsWater() {
         if (brain.count(Want.WATER_BUCKET) > 0) return null;
         Activity bucket = towards(Want.BUCKET, 1);
         if (bucket != null) return bucket;
-        BlockPos water = brain.memory().findWater(brain.bot.blockPosition());
-        return water != null ? new Activities.Fill(brain, water, Want.WATER_BUCKET) : surface();
+        BlockPos water = waterOnTheWay();
+        return water != null ? fetchWater(water) : surface();
     }
 
     /** The next step towards the Nether. Null once it is there. */
@@ -172,13 +187,16 @@ final class Strategy {
             if (lava == null || memory.countLava(lava, LAVA_AROUND) < LAVA_NEEDED) {
                 // Deep rock wears out a stone pickaxe in no time.
                 if (!brain.reached("packed for the deep")) {
-                    Activity pack = at.getY() > LAVA_HEIGHT + 20 ? towards(Want.STONE_PICKAXE, DEEP_PICKAXES) : null;
+                    Activity pack = at.getY() > LAVA_HEIGHT + 20 ? towards(Want.STONE_PICKAXE, brain.count(Want.IRON_PICKAXE) > 0 ? 1 : DEEP_PICKAXES) : null;
                     if (pack != null) return pack;
                     brain.milestone("packed for the deep");
                 }
                 return lookForLava(at);
             }
-            if (lava.distManhattan(at) > CLOSE_TO_LAVA) return new Activities.Go(brain, new Goals.Near(lava, CLOSE_TO_LAVA - 6), true, 3000);
+            // Right at the edge, because it has to go back there for every bucket.
+            Route.Goal shore = new Goals.Shore(lava);
+            Route.Step here = brain.walker.start(memory);
+            if (lava.distManhattan(at) > CLOSE_TO_LAVA || !shore.reached(here.x(), here.y(), here.z()) && brain.failures() == 0) return new Activities.Go(brain, shore, true, 6000, lava);
             site = PortalSite.choose(memory, at, brain::isSkipped);
             if (site == null) return new Activities.Go(brain, new Goals.Away(brain.bot.position(), 5), true, 400);
             brain.portal(site);
@@ -283,7 +301,7 @@ final class Strategy {
     }
 
     private int ironNeeded() {
-        return Math.max(0, BUCKETS - buckets()) * 3 + (brain.count(Want.SHIELD) == 0 ? 1 : 0) + (brain.count(Want.FLINT_AND_STEEL) == 0 ? 1 : 0);
+        return Math.max(0, BUCKETS - buckets()) * 3 + (brain.count(Want.IRON_PICKAXE) == 0 && !brain.reached("early game done") ? 3 : 0) + (brain.count(Want.SHIELD) == 0 ? 1 : 0) + (brain.count(Want.FLINT_AND_STEEL) == 0 ? 1 : 0);
     }
 
     private boolean needsIron() {
@@ -358,7 +376,7 @@ final class Strategy {
         Memory memory = brain.memory();
         BlockPos at = brain.bot.blockPosition();
         BlockPos target = want == Want.COBBLE ? memory.findNearby(at, 20, state -> want.source.test(state.getBlock()), brain::isSkipped)
-                : memory.findLandmark(at, want.source, brain::isSkipped);
+                : want == Want.RAW_IRON ? memory.findVein(at, want.source, brain::isSkipped) : memory.findLandmark(at, want.source, brain::isSkipped);
         if (target != null && target.distManhattan(at) < 160) return new Activities.Mine(brain, target);
         return switch (want) {
             case COBBLE -> digDown(at.getY() - 4, 600);
