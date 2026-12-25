@@ -49,6 +49,8 @@ pools = collections.defaultdict(list)
 for pos in seen["lava"]:
     pools[tuple(n // 12 for n in pos)].append(pos)
 seen["lava"] = {pos for pool in pools.values() if len(pool) >= 12 for pos in pool}
+# Water next to a pool of lava was mostly poured there by the bot, for a portal in an earlier run.
+seen["water"] = {pos for pos in seen["water"] if not any(abs(pos[0] - x) < 28 and abs(pos[2] - z) < 28 and abs(pos[1] - y) < 24 for x, y, z in seen["lava"])}
 lines = [" ".join(line) for line in places] + [f"avoid {x} {y} {z}" for x, y, z in sorted(avoid)] + [f"{kind} {x} {y} {z}" for kind in sorted(seen) for x, y, z in sorted(seen[kind])]
 route.write_text("\n".join(lines) + "\n")
 print(len(avoid), "to avoid,", ", ".join(f"{len(seen[kind])} {kind}" for kind in sorted(seen)))
