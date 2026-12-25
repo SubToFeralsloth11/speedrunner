@@ -24,7 +24,7 @@ enum Action {
     NETHER_PORTAL(State.UNRELIABLE, "casts a Nether portal from lava and water, and goes in. It works with lava nearby, but finding lava can take him very long. He can try"),
     BLAZE_RODS(State.UNRELIABLE, "kills blazes in a Nether fortress for 7 rods. He finds fortresses and beats blazes, but dies before he has enough. He can try"),
     ENDER_PEARLS(State.UNRELIABLE, "hunts endermen for 11 ender pearls from under a small roof. The most he got is 9. He can try"),
-    STRONGHOLD(State.UNRELIABLE, "opens the End portal. It works in the world he practises in, if he has blaze rods and ender pearls or eyes of ender. In other worlds he can't find the stronghold yet"),
+    STRONGHOLD(State.UNRELIABLE, "opens the End portal, after fetching beds, a pumpkin and snowballs for the dragon. It works in the world he practises in, if he has blaze rods and ender pearls or eyes of ender. In other worlds he can't find the stronghold yet"),
     DRAGON(State.UNRELIABLE, "goes to the End, if cheats are on, and fights the dragon. Give him about 6 beds, 48 snowballs, food, cobblestone and iron armor first, and best a carved pumpkin to wear. He wins about 1 in 15 fights");
 
     enum State {
