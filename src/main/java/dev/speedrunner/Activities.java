@@ -141,8 +141,8 @@ final class Activities {
 
     /** Goes after a creature and kills it. */
     static final class Hunt extends Activity {
-        private static final int SEARCH_TICKS = 30, DROP_TICKS = 26, MOST_LIGHTING = 40;
-        private static final double LIGHT_REACH = 3.5;
+        private static final int SEARCH_TICKS = 30, DROP_TICKS = 26, MOST_LIGHTING = 100;
+        private static final double LIGHT_REACH = 3.5, LEAVE_ALONE = 5.5;
 
         private final UUID id;
         private final String name;
@@ -197,8 +197,16 @@ final class Activities {
         private boolean setOnFire(Animal prey) {
             var level = brain.bot.level();
             BlockPos feet = prey.blockPosition(), ground = feet.below();
-            if (lighting > MOST_LIGHTING || prey.isOnFire() || prey.isInWaterOrRain() || !prey.onGround() || prey.distanceTo(brain.bot) > LIGHT_REACH || feet.equals(brain.bot.blockPosition())
-                    || !level.getBlockState(feet).isAir() || !level.getBlockState(ground).isFaceSturdy(level, ground, Direction.UP) || !brain.hands.select(Want.FLINT_AND_STEEL.matches)) return false;
+            double away = prey.distanceTo(brain.bot);
+            if (lighting > MOST_LIGHTING || prey.isOnFire() || prey.isInWaterOrRain() || away > LEAVE_ALONE || Math.abs(prey.getY() - brain.bot.getY()) > 2.5 || !brain.hands.select(Want.FLINT_AND_STEEL.matches)) return false;
+            if (away > LIGHT_REACH || !prey.onGround() || feet.equals(brain.bot.blockPosition()) || !level.getBlockState(feet).isAir() || !level.getBlockState(ground).isFaceSturdy(level, ground, Direction.UP)) {
+                // Until it burns it does not get hit, or it would die with raw meat.
+                lighting++;
+                Vec3 way = prey.position().subtract(brain.bot.position()).multiply(1, 0, 1).normalize();
+                brain.walker.legs.push(away > LIGHT_REACH - 0.5 ? way : away < 1.5 ? way.scale(-1) : Vec3.ZERO, away > LIGHT_REACH, false);
+                brain.hands.lookAt(Vec3.atCenterOf(ground).add(0, 0.5, 0), 2);
+                return true;
+            }
             lighting++;
             brain.walker.legs.stay(brain.bot.position());
             brain.hands.interact(ground, Vec3.atCenterOf(ground).add(0, 0.5, 0));

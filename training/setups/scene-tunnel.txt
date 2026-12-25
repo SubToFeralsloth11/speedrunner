@@ -1,10 +1,15 @@
 # staged
 gamerule spawn_mobs false
 execute in minecraft:overworld run forceload add 420 -660 500 -620
-fill 428 38 -645 496 46 -635 stone
-fill 431 41 -641 488 42 -639 air
-fill 489 41 -641 489 42 -639 iron_ore
-give Speedrunner stone_pickaxe
+fill 426 118 -652 498 120 -628 grass_block
+fill 426 121 -652 498 135 -628 air
+fill 434 123 -642 462 123 -638 oak_leaves[persistent=true]
+fill 440 121 -642 440 125 -642 mangrove_roots
+fill 438 124 -644 442 126 -640 oak_leaves[persistent=true] keep
+fill 454 121 -642 454 125 -642 mangrove_roots
+fill 452 124 -644 456 126 -640 oak_leaves[persistent=true] keep
+fill 467 121 -640 467 124 -640 oak_log
+fill 465 125 -642 469 127 -638 oak_leaves[persistent=true] keep
 give Speedrunner stone_axe
-give Speedrunner cobblestone 20
-tp Speedrunner 432.5 41 -639.5 -90 10
+give Speedrunner stone_pickaxe
+tp Speedrunner 430.5 121 -639.5 -90 5

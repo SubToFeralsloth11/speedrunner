@@ -54,7 +54,7 @@ final class Route {
     /** Costs are in ticks. */
     private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
             BRIDGE = 28, BRIDGE_ON = 2, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 1, DEEP_GAP = 70, DIG_WET = 120, UNDER_WATER = 60, GUESS_DIGGING = 9,
-            LEDGE = 14, DEADLY_GAP = 300, DEADLY_BRIDGE = 60;
+            LEDGE = 14, DEADLY_GAP = 300, DEADLY_BRIDGE = 60, DEADLY_BRIDGE_ON = 10;
     private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
     static final int SAFE_DROP = 3;
@@ -175,7 +175,7 @@ final class Route {
             dug(node, x, y, z, level, floor == Cells.UNKNOWN, false);
         } else if ((floor == Cells.OPEN || floor == Cells.WATER) && tools.spareBlocks() > 0) {
             // Once it is going, it goes on at walking speed.
-            dug(node, x, y, z, level + (goesOnBridging(node, from, dx, dz) ? BRIDGE_ON : BRIDGE), false, true);
+            dug(node, x, y, z, level + (goesOnBridging(node, from, dx, dz) ? BRIDGE_ON : BRIDGE), false, true, goesOnBridging(node, from, dx, dz));
         }
         if (memory.kind(x, y, z) == Cells.SOLID) {
             dug(node, x, y + 1, z, (clear(from.x, y + 2, from.z) + clear(x, y + 2, z) + clear(x, y + 1, z)) * slow + UP, false, false);
@@ -211,9 +211,14 @@ final class Route {
     }
 
     private void dug(int node, int x, int y, int z, double work, boolean guess, boolean place) {
+        dug(node, x, y, z, work, guess, place, false);
+    }
+
+    private void dug(int node, int x, int y, int z, double work, boolean guess, boolean place, boolean quick) {
         if (work >= IMPOSSIBLE) return;
         double cost = RUN + work + (guess ? guessCost : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0) + ledge(x, y, z);
-        if (place && memory.perilous() && deep(x, y, z)) cost += DEADLY_BRIDGE;
+        // The longer it is up there, the more can happen.
+        if (place && memory.perilous() && deep(x, y, z)) cost += quick ? DEADLY_BRIDGE_ON : DEADLY_BRIDGE;
         add(new Step(x, y, z, y, Move.WALK, guess, place), costs[node] + cost, node);
     }
 

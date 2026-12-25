@@ -1,17 +1,21 @@
 # staged
 gamerule spawn_mobs false
-execute in minecraft:the_nether run forceload add 415 -665 485 -615
-execute in minecraft:the_nether run fill 424 74 -652 472 96 -628 air
-execute in minecraft:the_nether run fill 424 70 -652 472 73 -628 netherrack
-execute in minecraft:the_nether run fill 424 74 -652 472 76 -628 lava
-execute in minecraft:the_nether run fill 424 74 -652 432 80 -628 netherrack
-execute in minecraft:the_nether run fill 453 74 -652 472 80 -628 netherrack
-execute in minecraft:the_nether run fill 458 81 -640 458 85 -640 crimson_stem
-execute in minecraft:the_nether run fill 456 85 -642 460 87 -638 nether_wart_block keep
+execute in minecraft:the_nether run forceload add 405 -675 485 -605
+execute in minecraft:the_nether run fill 412 74 -668 477 81 -612 air
+execute in minecraft:the_nether run fill 412 82 -668 477 89 -612 air
+execute in minecraft:the_nether run fill 412 90 -668 477 97 -612 air
+execute in minecraft:the_nether run fill 412 98 -668 477 105 -612 air
+execute in minecraft:the_nether run fill 424 70 -654 460 73 -626 bedrock
+execute in minecraft:the_nether run fill 424 74 -654 460 76 -626 lava
+execute in minecraft:the_nether run fill 424 74 -654 432 80 -626 netherrack
+execute in minecraft:the_nether run fill 446 74 -654 460 80 -626 netherrack
+execute in minecraft:the_nether run fill 449 81 -640 449 84 -640 crimson_stem
+execute in minecraft:the_nether run fill 447 85 -642 451 87 -638 nether_wart_block keep
 give Speedrunner iron_pickaxe
 give Speedrunner stone_axe
 give Speedrunner shield
 item replace entity Speedrunner armor.chest with iron_chestplate
 item replace entity Speedrunner armor.legs with iron_leggings
 give Speedrunner cobblestone 64
-execute in minecraft:the_nether run tp Speedrunner 430.5 81 -639.5 -90 10
+effect clear @a[name=!Speedrunner] night_vision
+execute in minecraft:the_nether run tp Speedrunner 429.5 81 -639.5 -90 10
