@@ -22,7 +22,8 @@ final class PortalSite {
     private static final int[][] CASTS = {
             {1, 0, 1, 1}, {0, 1, 1, 1}, {2, 0, 2, 1}, {3, 1, 2, 1},
             {0, 2, 1, 3}, {0, 3, 1, 3}, {3, 2, 2, 3}, {3, 3, 2, 3},
-            {1, 4, 0, 4}, {2, 4, 3, 4}};
+            // The last water has to be where it can be seen past the frame, because it is in the way until it is gone.
+            {2, 4, 1, 4}, {1, 4, 0, 4}};
     private static final int MARGIN = 2, MOST_HOLES = 3, SEARCH = 10, SEARCH_HEIGHT = 3;
     /** In seconds: a block further from the lava, there and back for every bucket, a block to dig away, and a hole to close. */
     private static final double FURTHER = 4.5, DIG = 0.5, HOLE = 1.5;
