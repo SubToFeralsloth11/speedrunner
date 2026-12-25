@@ -2,6 +2,8 @@ package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** A hole two deep right next to a spawner of blazes, with a lid. It heals in there, and comes out again to fight. */
@@ -63,7 +65,7 @@ final class Pit extends Activity {
             inside = true;
             brain.walker.legs.stay(Vec3.atBottomCenterOf(bottom));
             BlockPos hole = hole();
-            if (hole != null) return ticks() > GETTING_IN || brain.hands.place(hole, Hands::isSpare, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+            if (hole != null) return ticks() > GETTING_IN ? State.FAILED : close(hole);
             in = true;
             brain.pit(bottom);
             brain.note("  in its hole");
@@ -72,7 +74,9 @@ final class Pit extends Activity {
         brain.walker.legs.stay(Vec3.atBottomCenterOf(bottom));
         // With a block on top nothing gets at it, and it can eat and wait in peace.
         BlockPos lid = bottom.above(2);
-        if (!isFull(lid)) return brain.hands.place(lid, Hands::isSpare, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+        if (!isFull(lid)) {
+            return close(lid);
+        }
         var food = brain.bestFood();
         int full = brain.bot.getFoodData().getFoodLevel();
         if (food != null && full < 20) {
@@ -82,6 +86,17 @@ final class Pit extends Activity {
         }
         // Without food it does not get any better in here.
         return brain.bot.getHealth() >= HEALED || full < 18 ? State.DONE : State.BUSY;
+    }
+
+    /** No block goes where a blaze is, so that has to be hit out of the way first. */
+    private State close(BlockPos pos) {
+        for (LivingEntity body : brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), body -> body != brain.bot && body.isAlive())) {
+            brain.hands.select(Want::isWeapon);
+            brain.hands.lookAt(body.getBoundingBox().getCenter(), 1.5);
+            brain.fighter.strike(body);
+            return State.BUSY;
+        }
+        return brain.hands.place(pos, Hands::isSpare, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
     }
 
     private boolean isFull(BlockPos pos) {
