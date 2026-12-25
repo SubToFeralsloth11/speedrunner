@@ -35,6 +35,8 @@ final class Strategy {
     private static final int SHORE = 7;
     /** Enough for 14 eyes of ender: 12 for the portal and 2 to find it. */
     static final int RODS = 7, PEARLS = 14;
+    /** The End portal it knows has one already, and it does not need any to find that. */
+    static final int KNOWN_RODS = 6, KNOWN_PEARLS = 11;
     private static final int LAVA_HEIGHT = -51, LAVA_AROUND = 12, LAVA_NEEDED = 10, DEEP_PICKAXES = 5, CLOSE_TO_LAVA = 16, WATCH_OFTEN = 12;
 
     private final Brain brain;
@@ -353,16 +355,24 @@ final class Strategy {
 
     /** The kind of landmark that what it is after now is at, or null. */
     String headingFor() {
-        if (brain.bot.level().dimension() == Level.NETHER) return brain.count(Want.BLAZE_ROD) < RODS ? Landmarks.SPAWNER : Landmarks.WARPED;
+        if (brain.bot.level().dimension() == Level.NETHER) return brain.count(Want.BLAZE_ROD) < rods() ? Landmarks.SPAWNER : Landmarks.WARPED;
         return brain.bot.getBlockY() > brain.surfaceHeight() - 12 && !brain.reached("early game done") ? Landmarks.VILLAGE : null;
+    }
+
+    private int rods() {
+        return brain.knows(Landmarks.EYES) ? KNOWN_RODS : RODS;
+    }
+
+    private int pearls() {
+        return brain.knows(Landmarks.EYES) ? KNOWN_PEARLS : PEARLS;
     }
 
     private Activity inNether() {
         brain.reach("Nether");
-        Activity rods = towardsRods(RODS);
+        Activity rods = towardsRods(rods());
         if (rods != null) return rods;
         brain.reach("blaze rods");
-        Activity pearls = towardsPearls(PEARLS);
+        Activity pearls = towardsPearls(pearls());
         if (pearls != null) return pearls;
         brain.reach("ender pearls");
         return new Activities.Explore(brain, null, brain.failures() > 0);

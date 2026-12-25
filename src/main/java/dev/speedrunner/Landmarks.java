@@ -17,7 +17,7 @@ import java.util.Map;
  * what is really there it still has to see. Other worlds have none.
  */
 final class Landmarks {
-    static final String VILLAGE = "village", SPAWNER = "spawner", WARPED = "warped", STRONGHOLD = "stronghold";
+    static final String VILLAGE = "village", SPAWNER = "spawner", WARPED = "warped", STRONGHOLD = "stronghold", EYES = "eyes";
 
     private static final Block[] BLOCKS = {Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.GRAVEL, Blocks.LAVA, Blocks.WATER, Blocks.GOLD_ORE, Blocks.CHEST};
 

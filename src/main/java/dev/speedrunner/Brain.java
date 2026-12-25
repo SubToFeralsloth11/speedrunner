@@ -62,7 +62,7 @@ final class Brain {
     /** For a flooded tunnel: how deep it has to be, how long it is stuck before it does something, and for how long it tries. */
     private static final int UNDERGROUND = 8, WET_TICKS = 50, PLUGGING_TICKS = 400;
     /** Below the first it goes home through the portal, when that is close enough, and above the last it changes its mind. */
-    private static final float GO_HOME = 11, READY_AGAIN = 16;
+    private static final float GO_HOME = 12, READY_AGAIN = 16;
     private static final int HOME_RANGE = 70;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -237,6 +237,10 @@ final class Brain {
         return place;
     }
 
+    boolean knows(String landmark) {
+        return landmarks.find(landmark) != null;
+    }
+
     Strategy strategy() {
         return strategy;
     }
@@ -288,7 +292,8 @@ final class Brain {
      */
     private boolean goHome(Memory memory) {
         if (bot.level().dimension() != Level.NETHER || portalThere == null || portal == null) return false;
-        if (bot.getHealth() < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) goingHome = true;
+        // Every second it still burns costs another point.
+        if (bot.getHealth() - bot.getRemainingFireTicks() / 20f < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) goingHome = true;
         if (bot.getHealth() >= READY_AGAIN) goingHome = false;
         if (!goingHome) return false;
         if (!bot.level().getBlockState(portalThere).is(Blocks.NETHER_PORTAL)) {
@@ -630,6 +635,11 @@ final class Brain {
     private boolean putOutFire() {
         if (bot.getRemainingFireTicks() < WORTH_PUTTING_OUT || bot.isInWater() || !bot.onGround() || bot.level().dimension() == Level.NETHER) return false;
         if (count(Want.WATER_BUCKET) == 0) return false;
+        if (portal != null && bot.level().getBlockState(bot.blockPosition()).is(Blocks.NETHER_PORTAL)) {
+            // Water does not go in there, so it steps out first.
+            walker.legs.stepOff(Vec3.atBottomCenterOf(portal.stand).subtract(bot.position()).multiply(1, 0, 1).normalize());
+            return true;
+        }
         walker.legs.stay(bot.position());
         hands.lookAt(bot.position().add(0, -1, 0), 1);
         hands.select(Want.WATER_BUCKET.matches);
