@@ -113,7 +113,7 @@ final class Drill {
             startFall(server, Integer.parseInt(fights[fight].substring(4)));
             return;
         }
-        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "").replace("off", "").replace("snow", "");
+        String name = fights[fight].replace("shield", "").replace("hurt", "").replace("bridge", "").replace("off", "").replace("snow", "").replace("mixed", "");
         run(fights[fight].contains("snow") ? "item replace entity Speedrunner hotbar.5 with snowball 16" : "clear Speedrunner snowball",
                 fights[fight].contains("snow") ? "item replace entity Speedrunner hotbar.6 with snowball 16" : "clear Speedrunner snowball");
         boolean off = fights[fight].startsWith("off");
@@ -134,6 +134,10 @@ final class Drill {
             name = name.substring(name.indexOf('x') + 1);
         }
         for (int i = 0; i < count; i++) run("summon " + name + " " + (off ? 8 : bridge ? i % 3 - 1 : i * 3 - 2) + ".5 " + (off ? 203 : 201) + " " + (bridge ? 8 + i / 3 * 2 : 8) + ".5 {Tags:[\"foe\"],PersistenceRequired:1b}");
+        // Blazes higher up behind wither skeletons, like in a fortress.
+        if (name.equals("wither_skeleton") && fights[fight].contains("mixed")) {
+            for (int i = 0; i < 2; i++) run("summon blaze " + (i * 6 - 2) + ".5 203 10.5 {Tags:[\"foe\"],PersistenceRequired:1b}");
+        }
         // An enderman does not start it, so the bot has to.
         if (name.equals("enderman")) {
             level.getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe")).stream().findFirst().ifPresent(foe -> {

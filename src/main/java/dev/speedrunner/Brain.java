@@ -739,6 +739,11 @@ final class Brain {
         return false;
     }
 
+    /** Whether it only fights this when it was attacked by it. */
+    static boolean isLeftAlone(EntityType<?> type) {
+        return LEFT_ALONE.contains(type);
+    }
+
     static boolean isShooter(EntityType<?> type) {
         return type == EntityTypes.SKELETON || type == EntityTypes.STRAY || type == EntityTypes.PARCHED || type == EntityTypes.BLAZE || type == EntityTypes.PILLAGER || type == EntityTypes.WITCH || type == EntityTypes.BOGGED;
     }

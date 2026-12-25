@@ -1,7 +1,9 @@
 package dev.speedrunner;
 
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -17,7 +19,8 @@ import java.util.UUID;
 final class Volleys {
     /** Ticks of glowing before the shield goes up, until the last shot, and from that shot until it glows again. */
     private static final int SHIELD_UP = 46, LAST_SHOT = 74, PAUSE = 100, MARGIN = 6, ATTENTION = 12, REACTION = 6;
-    private static final double RANGE = 36, TICKS_PER_BLOCK = 1.8, HIT_IT_INSTEAD = 3.2;
+    private static final double RANGE = 36, TICKS_PER_BLOCK = 1.8, ARMS_LENGTH = 4.5;
+    private static final int JUST_NOW = 40;
 
     private static final class Rhythm {
         int start, seen = -100;
@@ -37,8 +40,7 @@ final class Volleys {
     boolean block(Memory memory) {
         Memory.Sighting danger = watch(memory);
         if (danger == null) return false;
-        LivingEntity foe = brain.foe();
-        if (foe != null && foe.isAlive() && !(foe instanceof Blaze) && foe.distanceTo(bot) < HIT_IT_INSTEAD) return false;
+        if (somethingCloser(memory)) return false;
         if (brain.visible(danger) instanceof Blaze blaze && brain.fighter.strike(blaze)) return true;
         if (danger.pos().distanceTo(bot.position()) < 5) brain.hands.select(Want::isWeapon);
         if (!brain.hands.block()) return false;
@@ -47,12 +49,22 @@ final class Volleys {
         return true;
     }
 
+    /** Something else at arm's length hurts more than a fireball, and the shield would face the wrong way. */
+    private boolean somethingCloser(Memory memory) {
+        for (Memory.Sighting sighting : memory.creatures().values()) {
+            if (sighting.type() == EntityTypes.BLAZE || !(brain.visible(sighting) instanceof LivingEntity creature) || !(creature instanceof Enemy) || !creature.isAlive()) continue;
+            if (!Brain.isLeftAlone(creature.getType()) && creature.distanceTo(bot) < ARMS_LENGTH) return true;
+        }
+        LivingEntity attacker = bot.getLastHurtByMob();
+        return attacker != null && attacker.isAlive() && !(attacker instanceof Blaze) && bot.tickCount - bot.getLastHurtByMobTimestamp() < JUST_NOW && attacker.distanceTo(bot) < ARMS_LENGTH;
+    }
+
     /** The closest blaze that is about to shoot at it, or did just now. */
     private Memory.Sighting watch(Memory memory) {
         int now = bot.tickCount;
         Memory.Sighting worst = null;
         for (Memory.Sighting sighting : memory.creatures().values()) {
-            if (sighting.type() != net.minecraft.world.entity.EntityTypes.BLAZE) continue;
+            if (sighting.type() != EntityTypes.BLAZE) continue;
             double distance = sighting.pos().distanceTo(bot.position());
             if (distance > RANGE) continue;
             Rhythm rhythm = rhythms.computeIfAbsent(sighting.id(), id -> new Rhythm());
