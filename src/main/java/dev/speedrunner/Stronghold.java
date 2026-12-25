@@ -119,7 +119,10 @@ final class Stronghold {
 
     /** Waits in its Nether portal until it is back in the Overworld. */
     static final class GoBack extends Activity {
+        private static final int WAIT = 110, OUTSIDE = 30;
+
         private final BlockPos portal;
+        private int waited, outUntil;
 
         GoBack(Brain brain, BlockPos portal) {
             super(brain);
@@ -133,7 +136,15 @@ final class Stronghold {
 
         @Override
         State tick() {
-            if (brain.bot.level().getBlockState(brain.bot.blockPosition()).is(Blocks.NETHER_PORTAL)) {
+            boolean within = brain.bot.level().getBlockState(brain.bot.blockPosition()).is(Blocks.NETHER_PORTAL);
+            waited = within ? waited + 1 : waited;
+            if (waited > WAIT) {
+                // Just out of it, a portal only works again after stepping outside.
+                waited = -1;
+                outUntil = ticks() + OUTSIDE;
+            }
+            if (ticks() < outUntil) return brain.walker.go(new Goals.Away(Vec3.atBottomCenterOf(portal), 3), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+            if (within) {
                 brain.walker.legs.stay(Vec3.atBottomCenterOf(brain.bot.blockPosition()));
                 return State.BUSY;
             }

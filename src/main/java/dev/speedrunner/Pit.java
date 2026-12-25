@@ -1,0 +1,156 @@
+package dev.speedrunner;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Hunts blazes from a hole two deep, right next to their spawner. Its eyes are just below the edge, so they only see it from close
+ * above, and there the axe reaches them.
+ */
+final class Pit extends Activity {
+    private static final int GETTING_IN = 900, NOBODY = 2400, QUIET = 30;
+    private static final double REACH = 3.4, SEEN_FROM = 24;
+    private static final float FIT = 16;
+
+    private final BlockPos bottom;
+    private int since, lastSeen;
+    private boolean in, inside;
+
+    private Pit(Brain brain, BlockPos bottom) {
+        super(brain);
+        this.bottom = bottom;
+    }
+
+    /** Null when there is no solid ground next to it. */
+    static Pit beside(Brain brain, BlockPos spawner) {
+        // One that it dug before is still there. What is open it closes.
+        BlockPos last = brain.pit();
+        if (last != null && last.closerThan(spawner, 4) && !brain.isSkipped(last.asLong())) return new Pit(brain, last);
+        Memory memory = brain.memory();
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos bottom = spawner.relative(side).below(2);
+            if (brain.isSkipped(bottom.asLong())) continue;
+            boolean solid = true;
+            for (Direction around : Direction.Plane.HORIZONTAL) for (int up = 0; up <= 1; up++) solid &= !isOpen(memory, bottom.above(up).relative(around));
+            // From below it may not have seen the top yet.
+            BlockPos top = bottom.above(2);
+            if (solid && !isOpen(memory, bottom.below()) && !Route.blocks(memory.kind(top.getX(), top.getY(), top.getZ()))) return new Pit(brain, bottom);
+        }
+        return null;
+    }
+
+    private static boolean isOpen(Memory memory, BlockPos pos) {
+        byte kind = memory.kind(pos.getX(), pos.getY(), pos.getZ());
+        return kind == Cells.OPEN || kind == Cells.DANGER || kind == Cells.WATER;
+    }
+
+    /** Whether it goes on with this, whatever comes close. Under way it is mostly inside the rock already. */
+    boolean holds() {
+        return inside || brain.bot.blockPosition().closerThan(bottom, 8);
+    }
+
+    @Override
+    int limit() {
+        return 24000;
+    }
+
+    @Override
+    State tick() {
+        boolean there = brain.bot.blockPosition().equals(bottom) && brain.bot.onGround();
+        if (!in) {
+            if (!there && !inside) return ticks() > GETTING_IN || brain.walker.go(new Goals.At(bottom), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+            // It comes up from below, out of their sight, and closes the way behind it.
+            inside = true;
+            brain.walker.legs.stay(Vec3.atBottomCenterOf(bottom));
+            BlockPos hole = hole();
+            if (hole != null) return ticks() > GETTING_IN || brain.hands.place(hole, Hands::isSpare, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+            in = true;
+            brain.pit(bottom);
+            since = lastSeen = ticks();
+            brain.note("  in its hole");
+        }
+        if (!brain.bot.blockPosition().closerThan(bottom, 1.5)) return State.DONE; // knocked out of it
+        brain.walker.legs.stay(Vec3.atBottomCenterOf(bottom));
+
+        LivingEntity target = null;
+        Vec3 aim = null;
+        double least = Double.MAX_VALUE;
+        boolean seen = false;
+        for (LivingEntity enemy : brain.bot.level().getEntitiesOfClass(LivingEntity.class, brain.bot.getBoundingBox().inflate(SEEN_FROM), e -> e instanceof Enemy && e.isAlive() && !Brain.isLeftAlone(e.getType()))) {
+            Vec3 point = visiblePart(enemy);
+            if (point == null) continue;
+            seen = true;
+            double distance = point.distanceTo(brain.bot.getEyePosition());
+            if (distance < least) {
+                least = distance;
+                target = enemy;
+                aim = point;
+            }
+        }
+        if (seen) lastSeen = ticks();
+        if (target != null && least < REACH) {
+            brain.hands.select(Want::isWeapon);
+            brain.hands.lookAt(aim, 1);
+            brain.fighter.strike(target);
+            if (!target.isAlive()) brain.strategy().fetch(target.blockPosition()); // it may have dropped a rod up there
+            return State.BUSY;
+        }
+        if (target != null && brain.hands.block()) {
+            brain.hands.lookAt(aim, 2);
+            return State.BUSY;
+        }
+        var food = brain.bestFood();
+        if (food != null && brain.bot.getFoodData().getFoodLevel() < (brain.bot.getHealth() < 18 ? 20 : 15)) {
+            brain.hands.select(stack -> stack == food);
+            brain.hands.holdUse();
+            return State.BUSY;
+        }
+        if (ticks() - lastSeen > QUIET && brain.bot.getHealth() >= FIT && !brain.bot.isOnFire() && (brain.strategy().seesRod() || brain.strategy().hasToFetch())) return State.DONE;
+        brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation(-55, (ticks() - since) * 5)), 8);
+        return ticks() - lastSeen > NOBODY ? State.DONE : State.BUSY;
+    }
+
+    /** A side of it that is open, or null. */
+    private BlockPos hole() {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            for (int up = 0; up <= 1; up++) {
+                BlockPos pos = bottom.above(up).relative(side);
+                if (brain.bot.level().getBlockState(pos).getCollisionShape(brain.bot.level(), pos).isEmpty()) return pos;
+            }
+        }
+        return null;
+    }
+
+    /** From down here often only the feet or one side of them can be seen. */
+    private Vec3 visiblePart(LivingEntity enemy) {
+        AABB box = enemy.getBoundingBox().deflate(0.08);
+        List<Vec3> parts = new ArrayList<>();
+        parts.add(box.getCenter());
+        for (double y : new double[] {box.minY, box.maxY}) for (double x : new double[] {box.minX, box.maxX}) for (double z : new double[] {box.minZ, box.maxZ}) parts.add(new Vec3(x, y, z));
+        Vec3 eye = brain.bot.getEyePosition(), best = null;
+        for (Vec3 part : parts) {
+            if (best != null && part.distanceTo(eye) >= best.distanceTo(eye)) continue;
+            if (brain.bot.level().clip(new ClipContext(eye, part, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, brain.bot)).getType() == HitResult.Type.MISS) best = part;
+        }
+        return best;
+    }
+
+    @Override
+    void failed() {
+        brain.skip(bottom);
+    }
+
+    @Override
+    public String toString() {
+        return "hunt blazes from a hole";
+    }
+}

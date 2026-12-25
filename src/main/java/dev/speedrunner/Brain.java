@@ -116,6 +116,7 @@ final class Brain {
     private BlockPos plugging;
     private int pluggingSince;
     private Shelter shelter;
+    private BlockPos pit;
     private int huntingPlace;
     private boolean atHuntingPlace;
     /** Where it came out in the Nether. */
@@ -311,6 +312,15 @@ final class Brain {
         walker.legs.tick(memory, hands.wantsToSneak());
     }
 
+    /** The bottom of the hole it hunts blazes from, or null. */
+    BlockPos pit() {
+        return pit;
+    }
+
+    void pit(BlockPos pit) {
+        this.pit = pit;
+    }
+
     /** The last one it built, or null. */
     Shelter shelter() {
         return shelter;
@@ -321,7 +331,7 @@ final class Brain {
     }
 
     private boolean holdsPlace() {
-        return activity instanceof Shelter shelter && shelter.holds();
+        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds();
     }
 
     /** Somewhere new: stop and look around first. */
@@ -340,6 +350,7 @@ final class Brain {
      */
     private boolean goHome(Memory memory) {
         if (bot.level().dimension() != Level.NETHER || portalThere == null) return false;
+        if (holdsPlace() && bestFood() != null) return false; // it is safer where it is
         // Every second it still burns costs another point.
         if (bot.getHealth() - bot.getRemainingFireTicks() / 20f < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) goingHome = true;
         if (bot.getHealth() >= READY_AGAIN) goingHome = false;
