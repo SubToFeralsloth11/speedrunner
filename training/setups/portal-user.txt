@@ -1,0 +1,8 @@
+give Speedrunner water_bucket
+give Speedrunner bucket
+give Speedrunner flint_and_steel
+give Speedrunner iron_pickaxe
+give Speedrunner cobblestone 64
+give Speedrunner bread 8
+give Speedrunner shield
+tp Speedrunner 269.5 -53 163.5

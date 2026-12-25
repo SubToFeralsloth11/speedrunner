@@ -1,0 +1,15 @@
+execute in minecraft:overworld run forceload add 420 -660 460 -620
+gamerule spawn_mobs false
+give Speedrunner flint_and_steel
+give Speedrunner stone_axe
+fill 428 80 -652 458 80 -628 stone
+fill 428 81 -652 458 86 -628 air
+fill 428 81 -652 458 82 -652 stone
+fill 428 81 -628 458 82 -628 stone
+fill 428 81 -652 428 82 -628 stone
+fill 458 81 -652 458 82 -628 stone
+summon cow 446 81 -640
+summon pig 440 81 -634
+summon sheep 436 81 -646
+summon chicken 448 81 -632
+tp Speedrunner 443.5 81 -640.5

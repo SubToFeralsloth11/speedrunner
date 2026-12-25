@@ -177,6 +177,8 @@ final class Casting {
 
     /** Takes the water back, lights the portal, and steps in. */
     static final class Enter extends AtSite {
+        private int nextTry;
+
         Enter(Brain brain, PortalSite site) {
             super(brain, site);
         }
@@ -190,7 +192,21 @@ final class Casting {
                 if (!level.getFluidState(pos).isEmpty()) return State.BUSY; // it is still running out
             }
             if (!brain.hands.select(Want.FLINT_AND_STEEL.matches)) return State.FAILED;
-            return ticks() % 10 == 0 ? of(brain.hands.interact(site.threshold())) : State.BUSY;
+            if (ticks() < nextTry) return State.BUSY;
+            Hands.Result result = brain.hands.interact(site.threshold());
+            if (result == Hands.Result.DONE) nextTry = ticks() + 10; // it lights up right away, or not at all
+            return of(result);
+        }
+
+        @Override
+        void failed() {
+            ServerLevel level = brain.bot.level();
+            StringBuilder state = new StringBuilder("  NOT LIT: holds " + brain.bot.getMainHandItem() + ", from " + brain.bot.position() + ", aims " + brain.hands.crosshair().getBlockPos().toShortString() + " " + brain.hands.crosshair().getDirection()
+                + ", threshold " + site.threshold().toShortString() + ", inside");
+            for (BlockPos pos : site.inside()) state.append(' ').append(pos.toShortString()).append('=').append(level.getBlockState(pos).getBlock().getDescriptionId());
+            state.append(", frame");
+            for (PortalSite.Cast cast : site.casts()) if (!level.getBlockState(cast.block()).is(Blocks.OBSIDIAN)) state.append(' ').append(cast.block().toShortString()).append('=').append(level.getBlockState(cast.block()).getBlock().getDescriptionId());
+            brain.note(state.toString());
         }
 
         @Override
