@@ -353,7 +353,7 @@ final class Strategy {
             boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), CLOSE_TO_PLACE);
             return near ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, brain.failures() > 0);
         }
-        if (close > 0 || there && brain.shelter() == null || brain.shelter() != null && brain.shelter().isGood()) {
+        if (close > 0 || there && (brain.shelter() == null || !brain.shelter().isGood()) || brain.shelter() != null && brain.shelter().isGood()) {
             Activity blocks = obtain(Want.COBBLE, Math.min(Shelter.BLOCKS, brain.count(Want.COBBLE) + Shelter.BLOCKS - brain.hands.spareBlocks()));
             if (brain.hands.spareBlocks() < Shelter.BLOCKS && blocks != null) return blocks;
             Shelter shelter = Shelter.near(brain);

@@ -256,7 +256,7 @@ final class Brain {
 
     /** There are no endermen here: on to the next place it knows, or to wherever it sees one. */
     void huntElsewhere() {
-        shelter = null;
+        if (shelter != null) shelter.leave();
         huntingPlace++;
         atHuntingPlace = false;
     }
@@ -840,7 +840,7 @@ final class Brain {
         if (worst instanceof EnderMan && shelter != null && shelter.isClose()) {
             // Back to where they cannot follow it.
             drop();
-            activity = Shelter.near(this);
+            activity = Shelter.near(this, true);
             return false;
         }
         if (activity instanceof Activities.Hunt == false) drop();

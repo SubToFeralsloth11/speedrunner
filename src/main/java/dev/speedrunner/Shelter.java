@@ -1,6 +1,7 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
@@ -19,14 +20,16 @@ final class Shelter extends Activity {
     static final int BLOCKS = 14;
     private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60, CLOSE = 12;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17;
 
     private final BlockPos middle;
-    private int since, lastSeen, lastClose, lastAngry = -CALM;
-    private boolean built;
+    private int since, lastSeen, lastClose, lastChased, lastAngry = -CALM;
+    private BlockPos bait;
+    private boolean built, left;
+
 
     private Shelter(Brain brain, BlockPos middle) {
         super(brain);
@@ -35,8 +38,13 @@ final class Shelter extends Activity {
 
     /** The best place close by, or the last one while that is still good. Null when there is none. */
     static Shelter near(Brain brain) {
+        return near(brain, false);
+    }
+
+    /** Chased, it goes back to the last one even if that is no good for hunting. */
+    static Shelter near(Brain brain, boolean chased) {
         Shelter last = brain.shelter();
-        if (last != null && last.isGood()) {
+        if (last != null && (last.isGood() || chased)) {
             Shelter again = new Shelter(brain, last.middle);
             again.built = last.built && again.isWhole();
             brain.shelter(again);
@@ -62,7 +70,12 @@ final class Shelter extends Activity {
     }
 
     boolean isGood() {
-        return middle.closerThan(brain.bot.blockPosition(), REUSE);
+        return !left && middle.closerThan(brain.bot.blockPosition(), REUSE);
+    }
+
+    /** There is nobody here. It is still good to run back to. */
+    void leave() {
+        left = true;
     }
 
     /** How much has to be dug or filled to have room there. */
@@ -109,7 +122,7 @@ final class Shelter extends Activity {
         State state = build();
         if (state != State.DONE) return state;
         built = true;
-        since = lastSeen = lastClose = ticks();
+        since = lastSeen = lastClose = lastChased = ticks();
         brain.note("  under its roof");
         return State.BUSY;
     }
@@ -187,9 +200,29 @@ final class Shelter extends Activity {
         return brain.bot.level().clip(new ClipContext(brain.bot.getEyePosition(), enderman.position().add(0, 1, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, brain.bot)).getType() == HitResult.Type.MISS;
     }
 
+    /** Somewhere next to it with flat ground, or null. */
+    private BlockPos outside(Memory memory) {
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            boolean good = true;
+            for (int far = 1; far <= STEP_OUT && good; far++) {
+                BlockPos pos = middle.relative(side, far);
+                good = !isFull(pos) && !isFull(pos.above()) && isFull(pos.below());
+                for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int y = -2; y <= 0; y++) good &= memory.kind(pos.getX() + dx, pos.getY() + y, pos.getZ() + dz) != Cells.DANGER;
+            }
+            if (good) return middle.relative(side, STEP_OUT);
+        }
+        return null;
+    }
+
     private State hunt() {
         Memory memory = brain.memory();
-        boolean there = at(middle, memory);
+        // From outside it sees more of them, and those that wait for it come. Then it is back under in half a second.
+        boolean chased = brain.bot.getLastHurtByMob() instanceof EnderMan && brain.bot.tickCount - brain.bot.getLastHurtByMobTimestamp() < CHASED;
+        for (EnderMan enderman : brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(COMING), e -> e.isAlive() && e.isCreepy())) chased |= brain.bot.hasLineOfSight(enderman);
+        if (chased) lastChased = ticks();
+        if (bait == null) bait = outside(memory);
+        boolean out = bait != null && ticks() - lastChased > QUIET && ticks() - lastClose > QUIET && brain.bot.getHealth() >= HEALED;
+        boolean there = at(out ? bait : middle, memory);
         EnderMan close = null, next = null;
         int angry = 0;
         for (EnderMan enderman : brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(4), EnderMan::isAlive)) {
