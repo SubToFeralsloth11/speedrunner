@@ -40,7 +40,7 @@ final class Drill {
 
     private void start(MinecraftServer server) {
         level = server.getLevel(nether ? Level.NETHER : Level.OVERWORLD);
-        run("gamerule spawn_mobs false", "gamerule mob_griefing false", "gamerule advance_time false", "time set midnight", "difficulty normal", "forceload add -16 -16 16 16",
+        run("gamerule spawn_mobs false", "gamerule mob_griefing false", "gamerule advance_time false", "time set midnight", "difficulty normal", "forceload add -48 -48 47 47",
                 "fill -12 200 -12 12 200 12 stone", "fill -12 201 -12 12 205 12 stone outline", "fill -11 201 -11 11 205 11 air");
         bot = BotPlayer.create(server, level, START);
         server.tickRateManager().requestGameToSprint(Integer.MAX_VALUE);
@@ -53,6 +53,8 @@ final class Drill {
             health = bot.getHealth();
             boolean empty = level.getEntities(bot, bot.getBoundingBox().inflate(30), e -> e.entityTags().contains("foe") && e.isAlive()).isEmpty();
             if (!empty) met = true;
+            // Endermen may only have teleported away.
+            if (empty && fights[fight].endsWith("enderman")) empty = java.util.stream.StreamSupport.stream(level.getAllEntities().spliterator(), false).noneMatch(e -> e.entityTags().contains("foe") && e.isAlive());
             boolean won = drowning ? !bot.isUnderWater() && tick > 60 && bot.getY() > 207 : ledge ? bot.onGround() && tick > 40 && bot.getY() > 206 : falling ? landed() : empty && met;
             if (!won && health > 0 && tick++ < (falling && !drowning ? 160 : ROUND_TICKS)) return;
             if ((won || hurt) && health > 0) wins++; // hurt, it is enough to live
@@ -140,8 +142,9 @@ final class Drill {
             for (int i = 0; i < 2; i++) run("summon blaze " + (i * 6 - 2) + ".5 203 10.5 {Tags:[\"foe\"],PersistenceRequired:1b}");
         }
         // An enderman does not start it, so the bot has to.
+        // Wide, so that they come back after they teleport.
+        if (name.equals("enderman")) run("fill -12 201 -12 12 208 12 air", "fill -45 200 -45 45 200 45 nether_bricks", "tp Speedrunner 0.5 201 0.5 0 0");
         if (roof) {
-            run("fill -12 201 -12 12 208 12 air", "fill -16 200 -16 16 200 16 nether_bricks", "tp Speedrunner 0.5 201 0.5 0 0");
             bot.brain().shelter(null);
             bot.brain().order(new Order("drill", false, () -> {
                 Shelter shelter = Shelter.near(bot.brain());

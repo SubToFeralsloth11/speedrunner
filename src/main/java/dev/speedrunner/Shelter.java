@@ -3,6 +3,7 @@ package dev.speedrunner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
@@ -18,7 +19,7 @@ final class Shelter extends Activity {
     static final int BLOCKS = 14;
     private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 1200, NOBODY = 400, NONE_COMES = 800;
+    private static final int AT_ONCE = 3, BUILDING = 1200, NOBODY = 400, NONE_COMES = 800, SHOT_LATELY = 60;
     private static final float HEALED = 17;
 
     private final BlockPos middle;
@@ -86,7 +87,10 @@ final class Shelter extends Activity {
 
     /** Whether it stays where it is, whatever comes close. */
     boolean holds() {
-        return built;
+        // From afar it can be hit in here as well.
+        LivingEntity attacker = brain.bot.getLastHurtByMob();
+        boolean shot = attacker != null && !(attacker instanceof EnderMan) && brain.bot.tickCount - brain.bot.getLastHurtByMobTimestamp() < SHOT_LATELY;
+        return built && !shot;
     }
 
     @Override
