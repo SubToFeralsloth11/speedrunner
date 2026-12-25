@@ -1,6 +1,7 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.level.ClipContext;
@@ -15,13 +16,13 @@ final class Shelter extends Activity {
     /** The post the roof hangs on is at the first of these. Every other piece is put next to one before it, from right below it, going round. */
     private static final int[][] ROOF = {{1, 0}, {0, 0}, {0, 1}, {1, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
     static final int BLOCKS = 14;
-    private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, USES = 5, HEIGHT = 2;
+    private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 1200, NOBODY = 1600;
+    private static final int AT_ONCE = 3, BUILDING = 1200, NOBODY = 400, NONE_COMES = 800;
     private static final float HEALED = 17;
 
     private final BlockPos middle;
-    private int uses, since, lastSeen;
+    private int since, lastSeen, lastClose;
     private boolean built;
 
     private Shelter(Brain brain, BlockPos middle) {
@@ -34,7 +35,6 @@ final class Shelter extends Activity {
         Shelter last = brain.shelter();
         if (last != null && last.isGood()) {
             Shelter again = new Shelter(brain, last.middle);
-            again.uses = last.uses;
             brain.shelter(again);
             return again;
         }
@@ -44,6 +44,8 @@ final class Shelter extends Activity {
         for (BlockPos pos : BlockPos.withinManhattan(feet, SEARCH, 6, SEARCH)) {
             double cost = pos.distManhattan(feet) * 0.4;
             if (cost >= bestCost || brain.isSkipped(pos.asLong())) continue;
+            // Endermen do not get up on the giant fungi.
+            if (brain.bot.level().getBlockState(pos.below()).is(BlockTags.WART_BLOCKS)) continue;
             int fixes = fixes(memory, pos);
             if (fixes > MOST_FIXES || cost + fixes >= bestCost) continue;
             bestCost = cost + fixes;
@@ -56,7 +58,7 @@ final class Shelter extends Activity {
     }
 
     boolean isGood() {
-        return uses < USES && middle.closerThan(brain.bot.blockPosition(), REUSE);
+        return middle.closerThan(brain.bot.blockPosition(), REUSE);
     }
 
     /** How much has to be dug or filled to have room there. */
@@ -99,7 +101,7 @@ final class Shelter extends Activity {
         State state = build();
         if (state != State.DONE) return state;
         built = true;
-        since = lastSeen = ticks();
+        since = lastSeen = lastClose = ticks();
         brain.note("  under its roof");
         return State.BUSY;
     }
@@ -182,6 +184,7 @@ final class Shelter extends Activity {
         }
         if (close != null || next != null || angry > 0) lastSeen = ticks();
         if (close != null) {
+            lastClose = ticks();
             brain.hands.select(Want::isWeapon);
             brain.hands.lookAt(close.position().add(0, 1, 0), 2);
             brain.fighter.strike(close);
@@ -198,15 +201,16 @@ final class Shelter extends Activity {
         if (angry == 0 && brain.strategy().seesPearl()) return State.DONE;
         if (next != null && angry < AT_ONCE && !hurt) brain.hands.lookAt(next.getEyePosition(), 0.2);
         else brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation(4, (ticks() - since) * 4)), 8);
-        if (ticks() - lastSeen < NOBODY) return State.BUSY;
-        uses++;
+        // It may see some that cannot get here.
+        if (ticks() - lastSeen < NOBODY && ticks() - lastClose < NONE_COMES) return State.BUSY;
+        brain.huntElsewhere();
         return State.DONE;
     }
 
     @Override
     void failed() {
         brain.skipAround(middle);
-        uses = USES;
+        brain.shelter(null);
     }
 
     @Override

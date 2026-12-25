@@ -8,6 +8,7 @@ import net.minecraft.world.level.block.Blocks;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +22,7 @@ final class Landmarks {
 
     private static final Block[] BLOCKS = {Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.GRAVEL, Blocks.LAVA, Blocks.WATER, Blocks.GOLD_ORE, Blocks.CHEST};
 
-    private final Map<String, BlockPos> places = new HashMap<>();
+    private final Map<String, List<BlockPos>> places = new HashMap<>();
     private final Map<BlockPos, Block> blocks = new HashMap<>();
     private final LongOpenHashSet avoid = new LongOpenHashSet();
 
@@ -35,7 +36,7 @@ final class Landmarks {
                 BlockPos pos = new BlockPos(Integer.parseInt(words[1]), Integer.parseInt(words[2]), Integer.parseInt(words[3]));
                 int kind = kinds.indexOf(words[0]);
                 if (words[0].equals("avoid")) avoid.add(pos.asLong());
-                else if (kind < 0) places.put(words[0], pos);
+                else if (kind < 0) places.computeIfAbsent(words[0], name -> new ArrayList<>()).add(pos);
                 else blocks.put(pos, BLOCKS[kind]);
             }
         } catch (IOException e) {
@@ -53,8 +54,9 @@ final class Landmarks {
         return avoid.contains(pos);
     }
 
-    /** Null when it does not know. */
-    BlockPos find(String name) {
-        return places.get(name);
+    /** Null when it does not know. With more than one, this goes round them. */
+    BlockPos find(String name, int turn) {
+        List<BlockPos> known = places.get(name);
+        return known == null ? null : known.get(turn % known.size());
     }
 }

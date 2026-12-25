@@ -340,6 +340,7 @@ final class Strategy {
         // Where it knows there are always some, it does not have to see them first.
         boolean there = brain.knows(Landmarks.WARPED) && brain.landmark() == null;
         BlockPos place = brain.landmark();
+        if (place != null && brain.failures() > 1) brain.huntElsewhere(); // no way to get there
         if (place != null) {
             boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), CLOSE_TO_PLACE);
             return near ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, brain.failures() > 0);
@@ -350,6 +351,7 @@ final class Strategy {
             Shelter shelter = Shelter.near(brain);
             if (shelter != null) return shelter;
             brain.note("  sees " + close + " endermen, but there is no place for a roof");
+            if (there) brain.huntElsewhere();
         }
         // On to flat ground, or to where there are any.
         return new Activities.Explore(brain, null, brain.failures() > 0);

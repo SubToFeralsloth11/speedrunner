@@ -107,6 +107,8 @@ final class Brain {
     private BlockPos landing, ledge;
     private boolean inLava, goingHome;
     private Shelter shelter;
+    private int huntingPlace;
+    private boolean atHuntingPlace;
     /** Where it came out in the Nether. */
     private BlockPos portalThere;
     private Vec3 wetSpot;
@@ -229,19 +231,28 @@ final class Brain {
     /** The place it knows by heart and has not been to yet, across the ground. Null when there is none. */
     BlockPos landmark() {
         String name = strategy.headingFor();
-        BlockPos place = name == null ? null : landmarks.find(name);
-        if (place == null || reached("at the " + name)) return null;
+        BlockPos place = name == null ? null : landmarks.find(name, name.equals(Landmarks.WARPED) ? huntingPlace : 0);
+        boolean hunting = Landmarks.WARPED.equals(name);
+        if (place == null || (hunting ? atHuntingPlace : reached("at the " + name))) return null;
         // In the Nether one place can be far above another.
-        boolean level = bot.level().dimension() != Level.NETHER || !name.equals(Landmarks.WARPED) || Math.abs(place.getY() - bot.getBlockY()) < THERE;
+        boolean level = bot.level().dimension() != Level.NETHER || !hunting || Math.abs(place.getY() - bot.getBlockY()) < THERE;
         if (level && place.atY(bot.getBlockY()).closerThan(bot.blockPosition(), THERE)) {
+            if (hunting) atHuntingPlace = true;
             reach("at the " + name);
             return null;
         }
         return place;
     }
 
+    /** There are no endermen here: on to the next place it knows, or to wherever it sees one. */
+    void huntElsewhere() {
+        shelter = null;
+        huntingPlace++;
+        atHuntingPlace = false;
+    }
+
     boolean knows(String landmark) {
-        return landmarks.find(landmark) != null;
+        return landmarks.find(landmark, 0) != null;
     }
 
     Strategy strategy() {
