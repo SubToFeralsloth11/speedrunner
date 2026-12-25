@@ -19,11 +19,11 @@ import java.util.List;
 final class Pit extends Activity {
     private static final int GETTING_IN = 900, NOBODY = 2400, QUIET = 50;
     private static final double REACH = 3.4, SEEN_FROM = 24;
-    private static final float FIT = 19;
+    private static final float FIT = 19, HURT = 12;
 
     private final BlockPos bottom;
     private int since, lastSeen;
-    private boolean in, inside;
+    private boolean in, inside, closes;
 
     private Pit(Brain brain, BlockPos bottom) {
         super(brain);
@@ -85,6 +85,14 @@ final class Pit extends Activity {
         if (!brain.bot.blockPosition().closerThan(bottom, 1.5)) return State.DONE; // knocked out of it
         brain.walker.legs.stay(Vec3.atBottomCenterOf(bottom));
 
+        if (brain.bot.getHealth() < HURT) closes = true;
+        if (closes) return heal();
+        BlockPos lid = bottom.above(2);
+        if (isFull(lid)) {
+            brain.hands.dig(lid, brain.memory());
+            return State.BUSY;
+        }
+
         LivingEntity target = null;
         Vec3 aim = null;
         double least = Double.MAX_VALUE;
@@ -123,12 +131,35 @@ final class Pit extends Activity {
         return ticks() - lastSeen > NOBODY ? State.DONE : State.BUSY;
     }
 
+    /** With a block on top nothing gets at it, and it can eat and wait in peace. */
+    private State heal() {
+        BlockPos lid = bottom.above(2);
+        if (!isFull(lid)) {
+            if (brain.hands.place(lid, Hands::isSpare, brain.memory()) == Hands.Result.FAILED) closes = false;
+            return State.BUSY;
+        }
+        lastSeen = ticks();
+        var food = brain.bestFood();
+        int full = brain.bot.getFoodData().getFoodLevel();
+        if (food != null && full < 20) {
+            brain.hands.select(stack -> stack == food);
+            brain.hands.holdUse();
+        }
+        // Without food it does not get any better in here.
+        if (brain.bot.getHealth() >= FIT || food == null && full < 18) closes = false;
+        return State.BUSY;
+    }
+
+    private boolean isFull(BlockPos pos) {
+        return !brain.bot.level().getBlockState(pos).getCollisionShape(brain.bot.level(), pos).isEmpty();
+    }
+
     /** A side of it that is open, or null. */
     private BlockPos hole() {
         for (Direction side : Direction.Plane.HORIZONTAL) {
             for (int up = 0; up <= 1; up++) {
                 BlockPos pos = bottom.above(up).relative(side);
-                if (brain.bot.level().getBlockState(pos).getCollisionShape(brain.bot.level(), pos).isEmpty()) return pos;
+                if (!isFull(pos)) return pos;
             }
         }
         return null;
