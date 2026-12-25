@@ -9,7 +9,6 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -61,7 +60,6 @@ final class Brain {
     private static final float RETREAT = 9, REST_BELOW = 12, RETREAT_FROM_BLAZE = 8, REST_BELOW_IN_NETHER = 15;
     /** Degrees to stay away from the eyes of an enderman, on top of what it notices. */
     private static final double PAST_EYES = 4;
-    private static final int CALM_AGAIN = 120;
     /** How long closing one hole may take. */
     private static final int PLUG_TICKS = 40;
     /** How close to a landmark counts as there. */
@@ -117,8 +115,6 @@ final class Brain {
     private BlockPos plugging;
     private int pluggingSince;
     private Shelter shelter;
-    /** Where it poured water against endermen. */
-    private BlockPos moat;
     private int huntingPlace;
     private boolean atHuntingPlace;
     /** Where it came out in the Nether. */
@@ -308,7 +304,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !standInWater(memory) && !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !volleys.block(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -819,39 +815,6 @@ final class Brain {
         return true;
     }
 
-    /** Endermen cannot touch water, so with some at its feet they leave it alone. */
-    private boolean standInWater(Memory memory) {
-        if (bot.level().dimension() == Level.NETHER) return false;
-        boolean attacked = bot.getLastHurtByMob() instanceof EnderMan enderman && enderman.isAlive() && bot.tickCount - bot.getLastHurtByMobTimestamp() < (moat == null ? 40 : CALM_AGAIN);
-        if (moat == null) {
-            if (!attacked || !bot.onGround() || count(Want.WATER_BUCKET) == 0) return false;
-            BlockPos feet = bot.blockPosition();
-            walker.legs.stay(bot.position());
-            if (hands.pour(feet.below(), Direction.UP, Want.WATER_BUCKET.matches) == Hands.Result.FAILED) return false;
-            if (bot.level().getFluidState(feet).isSource()) {
-                moat = feet;
-                note("  water against endermen");
-            }
-            return true;
-        }
-        boolean poisoned = !bot.level().getEntitiesOfClass(AreaEffectCloud.class, bot.getBoundingBox().inflate(0.5)).isEmpty();
-        if (poisoned || !bot.level().getFluidState(moat).isSource() || !moat.closerThan(bot.blockPosition(), 3)) {
-            moat = null;
-            return false;
-        }
-        walker.legs.stay(Vec3.atBottomCenterOf(moat));
-        var food = bestFood();
-        if (attacked) {
-            if (food != null && bot.getFoodData().needsFood()) {
-                hands.select(stack -> stack == food);
-                hands.holdUse();
-            }
-            return true;
-        }
-        if (hands.scoop(moat) != Hands.Result.WORKING) moat = null;
-        return true;
-    }
-
     private boolean defend(Memory memory) {
         LivingEntity worst = null;
         double worstDistance = Double.MAX_VALUE;
@@ -998,18 +961,29 @@ final class Brain {
 
     // Looking
 
-    /** Turns that way, but past the eyes of any enderman, unless it wants to fight one. */
+    /** Turns that way, but past the eyes of every enderman, unless it wants to fight one. */
     private void turnTo(double yaw, double pitch, double slack) {
-        if (!holdsPlace()) {
-            for (Memory.Sighting sighting : memory().creatures().values()) {
-                if (sighting.type() != EntityTypes.ENDERMAN || !(visible(sighting) instanceof EnderMan enderman) || enderman.isCreepy()) continue;
-                Vec3 eyes = enderman.getEyePosition();
-                double safe = Math.toDegrees(Math.acos(1 - 0.025 / Math.max(1, eyes.distanceTo(bot.getEyePosition())))) + PAST_EYES;
-                double across = Mth.wrapDegrees(yaw - yawTo(eyes)) * Math.cos(Math.toRadians(pitch));
-                if (Math.hypot(across, pitch - pitchTo(eyes)) < safe) pitch = Math.min(90, pitchTo(eyes) + safe);
+        if (!holdsPlace() && !(activity instanceof Activities.Hunt)) {
+            List<EnderMan> endermen = bot.level().getEntitiesOfClass(EnderMan.class, bot.getBoundingBox().inflate(64), enderman -> enderman.isAlive() && !enderman.isCreepy() && bot.hasLineOfSight(enderman));
+            double best = pitch;
+            for (int lower = 0; lower <= 60 && pitch + lower < 88; lower += 4) {
+                if (looksAtAny(endermen, yaw, pitch + lower)) continue;
+                best = pitch + lower;
+                break;
             }
+            pitch = best;
         }
         mouse.turn(bot, yaw, pitch, slack);
+    }
+
+    private boolean looksAtAny(List<EnderMan> endermen, double yaw, double pitch) {
+        Vec3 way = Vec3.directionFromRotation((float) pitch, (float) yaw);
+        for (EnderMan enderman : endermen) {
+            Vec3 eyes = enderman.getEyePosition().subtract(bot.getEyePosition());
+            double safe = Math.acos(1 - 0.025 / Math.max(1, eyes.length())) + Math.toRadians(PAST_EYES);
+            if (eyes.normalize().dot(way) > Math.cos(safe)) return true;
+        }
+        return false;
     }
 
     private void aim(Memory memory) {
