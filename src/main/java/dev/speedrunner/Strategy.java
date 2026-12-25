@@ -21,7 +21,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, FIT = 15, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
@@ -337,6 +337,22 @@ final class Strategy {
         if (pickUp != null) return pickUp;
         long close = memory.creatures().values().stream().filter(sighting -> sighting.type() == EntityTypes.ENDERMAN && sighting.pos().distanceTo(brain.bot.position()) < ENDERMEN_RANGE
                 && brain.bot.level().getGameTime() - sighting.tick() < SEEN_LATELY).count();
+        // One at a time it beats them easily out in the open. The others stay calm.
+        if (brain.bot.getHealth() >= FIT) {
+            Activity hunt = memory.creatures().values().stream().filter(sighting -> sighting.type() == EntityTypes.ENDERMAN && !brain.isIgnored(sighting.id()))
+                    .filter(sighting -> brain.bot.level().getGameTime() - sighting.tick() < SEEN_LATELY && Math.abs(sighting.pos().y - brain.bot.getY()) < 12)
+                    .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < ENDERMEN_RANGE)
+                    .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position())))
+                    .map(sighting -> (Activity) new Activities.Hunt(brain, sighting)).orElse(null);
+            if (hunt != null) return hunt;
+            if (brain.knows(Landmarks.WARPED) && brain.landmark() == null) {
+                if (brain.shouldLookAround()) {
+                    brain.lookAround();
+                    return new Activities.Watch(brain, 40);
+                }
+                brain.huntElsewhere();
+            }
+        }
         // Where it knows there are always some, it does not have to see them first.
         boolean there = brain.knows(Landmarks.WARPED) && brain.landmark() == null;
         BlockPos place = brain.landmark();
