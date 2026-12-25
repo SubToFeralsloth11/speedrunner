@@ -1,0 +1,19 @@
+item replace entity Speedrunner armor.head with iron_helmet
+item replace entity Speedrunner armor.feet with iron_boots
+give Speedrunner iron_pickaxe
+give Speedrunner stone_pickaxe 2
+give Speedrunner oak_planks 12
+give Speedrunner stone_axe
+give Speedrunner cobblestone 128
+give Speedrunner cooked_beef 8
+give Speedrunner bread 4
+give Speedrunner shield
+item replace entity Speedrunner armor.chest with iron_chestplate
+item replace entity Speedrunner armor.legs with iron_leggings
+execute in minecraft:overworld run forceload add 220 450 235 465
+execute in minecraft:overworld run fill 223 62 456 228 68 460 stone
+execute in minecraft:overworld run fill 224 63 457 227 66 459 air
+execute in minecraft:overworld run fill 224 62 458 227 66 458 obsidian
+execute in minecraft:overworld run fill 225 63 458 226 65 458 air
+execute in minecraft:overworld run setblock 225 63 458 fire
+tp Speedrunner 225.5 63 457.5
