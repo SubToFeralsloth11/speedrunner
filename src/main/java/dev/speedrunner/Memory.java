@@ -258,16 +258,16 @@ public final class Memory {
     }
 
     BlockPos findWater(BlockPos from) {
-        return findWater(from, from);
+        return findWater(from, from, key -> false);
     }
 
     /** The water with the shortest way over it to somewhere else. */
-    BlockPos findWater(BlockPos from, BlockPos to) {
+    BlockPos findWater(BlockPos from, BlockPos to, LongPredicate skip) {
         BlockPos best = null;
         double bestCost = Double.MAX_VALUE;
         for (long key : water.values()) {
             BlockPos pos = BlockPos.of(key);
-            if (kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.WATER || !isOpenOrExpected(pos)) continue;
+            if (kind(pos.getX(), pos.getY(), pos.getZ()) != Cells.WATER || !isOpenOrExpected(pos) || skip.test(key)) continue;
             double cost = Math.sqrt(pos.distSqr(from)) + Math.sqrt(pos.distSqr(to)) + (pos.getY() < SEA ? CAVE_WATER : 0);
             if (cost >= bestCost) continue;
             best = pos;

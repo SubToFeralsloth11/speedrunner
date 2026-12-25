@@ -12,6 +12,7 @@ avoid = {tuple(map(int, line[1:])) for line in known if line[0] == "avoid"}
 places = [line for line in known if line[0] not in (*ORES, "gravel", "lava", "water", "avoid", "chest")]
 seen = collections.defaultdict(set)
 tries = collections.defaultdict(lambda: [0, 0])  # worked, did not
+fills = collections.defaultdict(lambda: [0, 0])
 deaths = []
 for kind, *pos in (line for line in known if line not in places and line[0] != "avoid"):
     seen[kind].add(tuple(map(int, pos)))
@@ -20,6 +21,9 @@ for log in pathlib.Path(folder).rglob(f"*{seed}*.log"):
     # Every attempt to mine something, and whether it worked out.
     for x, y, z, rest in re.findall(r"^\[run \S+\] mine (-?\d+), (-?\d+), (-?\d+)\n((?:.*\n)*?)(?=\[run \S+\] \S)", text, re.M):
         tries[tuple(map(int, (x, y, z)))]["could not mine" in rest] += 1
+    # The same for filling a bucket. Water that never works was often just poured there by the bot in an earlier run.
+    for x, y, z, rest in re.findall(r"^\[run \S+\] fill bucket at (-?\d+), (-?\d+), (-?\d+)\n((?:.*\n)*?)(?=\[run \S+\] \S)", text, re.M):
+        fills[tuple(map(int, (x, y, z)))]["could not fill" in rest] += 1
     died = re.search(r"\] died: ", text)
     spots = re.findall(r"^\[run \S+\]   at (-?\d+) (-?\d+) (-?\d+), health", text[:died.start()], re.M) if died else []
     if spots:
@@ -28,6 +32,9 @@ for log in pathlib.Path(folder).rglob(f"*{seed}*.log"):
         seen[kind].add(tuple(map(int, pos)))
 near = lambda a, b, distance: all(abs(m - n) <= distance for m, n in zip(a, b))
 avoid |= {pos for pos, (worked, failed) in tries.items() if failed >= 2 and failed > worked}
+dry = {pos for pos, (worked, failed) in fills.items() if failed >= 3 and failed > worked or failed >= 6 and failed * 3 > worked}
+avoid |= dry & seen["water"]
+seen["water"] -= avoid
 for kind in ORES:
     seen[kind] = {pos for pos in seen[kind] if pos not in avoid and sum(near(pos, death, 7) for death in deaths) < 2}
 # One of these is as good as another right next to it. A pool of lava has to be big enough to be of use.

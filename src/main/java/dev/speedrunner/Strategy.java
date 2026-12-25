@@ -21,13 +21,13 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 30, HUNGRY = 6, HAY_RANGE = 70, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
     private static final float HURT = 9;
     /** How long to spend on food altogether. */
-    private static final int FOOD_SEARCH_TICKS = 1800;
+    private static final int FOOD_SEARCH_TICKS = 2400;
     /** Where iron is most common. */
     private static final int IRON_HEIGHT = 16;
     private static final int BUCKETS = 2;
@@ -101,6 +101,12 @@ final class Strategy {
         if (buckets < BUCKETS) return obtain(Want.BUCKET, brain.count(Want.BUCKET) + BUCKETS - buckets);
         Activity shield = obtain(Want.SHIELD, 1);
         if (shield != null) return shield;
+        // The furnaces are still there, and cooked meat fills almost three times as much.
+        int meat = brain.count(Want::isRawMeat);
+        if (meat >= 2 && hasPlace(Want.FURNACE) && !brain.reached("cooked") && fuelFor(meat) == null) {
+            brain.reach("cooked");
+            return new Activities.Smelt(brain, Want::isRawMeat, meat);
+        }
         for (Want piece : new Want[] {Want.IRON_CHESTPLATE, Want.IRON_LEGGINGS}) {
             if (needsPiece(piece)) return obtain(piece, 1);
         }
@@ -199,7 +205,7 @@ final class Strategy {
     /** The best place to fill the bucket when it goes to the lava after that. */
     private BlockPos waterOnTheWay() {
         BlockPos at = brain.bot.blockPosition(), lava = brain.memory().findLava(at, brain::isSkipped);
-        return brain.memory().findWater(at, lava == null ? at : lava);
+        return brain.memory().findWater(at, lava == null ? at : lava, brain::isSkipped);
     }
 
     Activity towardsWater() {
@@ -220,7 +226,10 @@ final class Strategy {
             if (food != null) return food;
         }
         PortalSite site = brain.portal();
-        if (site != null && level.getBlockState(site.inside().getFirst()).is(Blocks.NETHER_PORTAL)) return new Casting.StepIn(brain, site);
+        if (site != null && level.getBlockState(site.inside().getFirst()).is(Blocks.NETHER_PORTAL)) {
+            Activity ready = getReady();
+            return ready != null ? ready : new Casting.StepIn(brain, site);
+        }
         if (site == null || Casting.water(level, site) == null) {
             Activity water = towardsWater();
             if (water != null) return water;
@@ -260,6 +269,18 @@ final class Strategy {
         if (brain.count(Want.LAVA_BUCKET) > 0) return new Casting.Pour(brain, site, cast);
         if (Casting.water(level, site) != null) return new Casting.TakeWater(brain, site);
         return lava == null ? lookForLava(at) : new Activities.Fill(brain, lava, Want.LAVA_BUCKET);
+    }
+
+    /** Eats and heals before it goes in, because hungry and hurt it does not last there. Null when it is as ready as it can be. */
+    private Activity getReady() {
+        int food = brain.bot.getFoodData().getFoodLevel();
+        if (food < FULL && brain.bestFood() != null) return new Activities.Eat(brain);
+        if (food >= FULL && brain.bot.getHealth() < READY_HEALTH) return new Activities.Rest(brain);
+        if (food >= FULL || isNight() || foodSearch >= FOOD_SEARCH_TICKS * 2) return null;
+        // By day there may be something to hunt.
+        foodSearch += LOOKING;
+        Activity hunt = hunt(brain.memory());
+        return hunt != null ? hunt : surface();
     }
 
     /** Below this height every cave is full of lava. */
@@ -416,7 +437,9 @@ final class Strategy {
         // Every furnace may waste up to one piece, and a table takes four planks.
         if (brain.count(Want.COAL) * 8 + Math.max(0, planks - 4) * 1.5 >= items + 2 * Activities.Smelt.furnacesFor(items)) return null;
         BlockPos at = brain.bot.blockPosition(), ore = brain.memory().findLandmark(at, Want.COAL.source, brain::isSkipped);
-        if (ore != null && ore.distManhattan(at) < 24) return new Activities.Mine(brain, ore);
+        // Down in a mine the next tree is a long way up.
+        boolean below = at.getY() < brain.surfaceHeight() - 12;
+        if (ore != null && ore.distManhattan(at) < (below ? 80 : 24)) return new Activities.Mine(brain, ore);
         return obtain(Want.PLANKS, planks + 4);
     }
 
