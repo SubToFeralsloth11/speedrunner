@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 
 /** Something the player asked for. It goes before the run, and the player hears how it ended. */
 final class Order {
-    private static final int MOST_TICKS = 48_000, MOST_FAILURES = 40;
+    private static final int MOST_TICKS = 96_000, MOST_FAILURES = 40;
 
     private final String name;
     /** The next thing to do for it, or null when there is nothing left to do. */
