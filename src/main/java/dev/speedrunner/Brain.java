@@ -2,6 +2,8 @@ package dev.speedrunner;
 
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.vehicle.boat.AbstractBoat;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.BlockTags;
@@ -688,8 +690,12 @@ final class Brain {
             hands.scoop(ownWater);
             return true;
         }
-        if (bot.onGround() || bot.isInWater() || bot.getDeltaMovement().y > -0.5 || bot.level().dimension() == Level.NETHER) return false;
-        if (count(Want.WATER_BUCKET) == 0) return false;
+        if (bot.getVehicle() instanceof AbstractBoat) {
+            bot.stopRiding();
+            return true;
+        }
+        if (bot.onGround() || bot.isInWater() || bot.getDeltaMovement().y > -0.5) return false;
+        if (count(Want.WATER_BUCKET) == 0 || bot.level().dimension() == Level.NETHER) return count(stack -> stack.is(ItemTags.BOATS)) > 0 || clutchBoat() != null ? catchInBoat() : false;
         Vec3 feet = bot.position();
         BlockHitResult ground = bot.level().clip(new ClipContext(feet, feet.add(0, -24, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, bot));
         double left = feet.y - ground.getLocation().y;
@@ -709,6 +715,45 @@ final class Brain {
             }
         }
         return true;
+    }
+
+    /** Puts a boat right below itself and gets in before it lands. That works where water does not. */
+    private boolean catchInBoat() {
+        Vec3 feet = bot.position();
+        AbstractBoat boat = clutchBoat();
+        if (boat != null) {
+            hands.lookAt(boat.getBoundingBox().getCenter(), 1);
+            board(boat);
+            return true;
+        }
+        BlockHitResult ground = bot.level().clip(new ClipContext(feet, feet.add(0, -24, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, bot));
+        double left = feet.y - ground.getLocation().y;
+        if (ground.getType() != HitResult.Type.MISS && bot.fallDistance + left < WORTH_A_CLUTCH) return false;
+        hands.lookAt(feet.add(0, -10, 0), 1);
+        hands.select(stack -> stack.is(ItemTags.BOATS));
+        if (bot.getXRot() < 75 || hands.crosshair().getType() == HitResult.Type.MISS) return true;
+        // A double click: a tick later it is already down.
+        hands.use();
+        boat = clutchBoat();
+        if (boat != null) board(boat);
+        return true;
+    }
+
+    private void board(AbstractBoat boat) {
+        if (!hands.crosshairOn(boat, Hands.HIT_REACH)) return;
+        double fell = bot.fallDistance;
+        bot.interactOn(boat, InteractionHand.MAIN_HAND, bot.position().subtract(boat.position()));
+        if (bot.getVehicle() != boat) return;
+        clutches++;
+        note(String.format("boat clutch after falling %.0f blocks", fell));
+    }
+
+    /** A boat right below that it can land in, or null. */
+    private AbstractBoat clutchBoat() {
+        for (AbstractBoat boat : bot.level().getEntitiesOfClass(AbstractBoat.class, bot.getBoundingBox().expandTowards(0, -4, 0).inflate(0.5, 0, 0.5))) {
+            if (boat.getPassengers().isEmpty()) return boat;
+        }
+        return null;
     }
 
     /** Steps off the burning ground it stands on, or beats the fire out when there is nowhere to go. */

@@ -53,7 +53,7 @@ final class Route {
     private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000;
     /** Costs are in ticks. */
     private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
-            BRIDGE = 28, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 1, DEEP_GAP = 70, DIG_WET = 120, UNDER_WATER = 60, GUESS_DIGGING = 9,
+            BRIDGE = 28, BRIDGE_ON = 2, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 1, DEEP_GAP = 70, DIG_WET = 120, UNDER_WATER = 60, GUESS_DIGGING = 9,
             LEDGE = 14, DEADLY_GAP = 300, DEADLY_BRIDGE = 60;
     private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
@@ -174,7 +174,8 @@ final class Route {
         if (floor == Cells.SOLID || floor == Cells.UNKNOWN) {
             dug(node, x, y, z, level, floor == Cells.UNKNOWN, false);
         } else if ((floor == Cells.OPEN || floor == Cells.WATER) && tools.spareBlocks() > 0) {
-            dug(node, x, y, z, level + BRIDGE, false, true);
+            // Once it is going, it goes on at walking speed.
+            dug(node, x, y, z, level + (goesOnBridging(node, from, dx, dz) ? BRIDGE_ON : BRIDGE), false, true);
         }
         if (memory.kind(x, y, z) == Cells.SOLID) {
             dug(node, x, y + 1, z, (clear(from.x, y + 2, from.z) + clear(x, y + 2, z) + clear(x, y + 1, z)) * slow + UP, false, false);
@@ -184,6 +185,15 @@ final class Route {
         if (lower == Cells.SOLID || lower == Cells.UNKNOWN) {
             dug(node, x, y - 1, z, level + clear(x, y - 1, z) + DOWN, lower == Cells.UNKNOWN, false);
         }
+    }
+
+    /** Whether the last two steps put down blocks in this same direction. */
+    private boolean goesOnBridging(int node, Step from, int dx, int dz) {
+        if (!from.place) return false;
+        int before = parents[node];
+        if (before < 0) return false;
+        Step last = steps[before];
+        return last.place && last.y == from.y && from.x - last.x == dx && from.z - last.z == dz;
     }
 
     private void digUpOrDown(int node, Step from) {

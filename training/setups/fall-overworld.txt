@@ -1,0 +1,6 @@
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 420 -660 460 -620
+execute in minecraft:overworld run fill 436 80 -648 450 120 -632 air
+execute in minecraft:overworld run fill 436 80 -648 450 80 -632 stone
+give Speedrunner oak_boat
+execute in minecraft:overworld run tp Speedrunner 443.5 106 -639.5 0 40
