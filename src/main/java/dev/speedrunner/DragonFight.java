@@ -9,6 +9,7 @@ import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
 import net.minecraft.world.entity.projectile.hurtingprojectile.DragonFireball;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
@@ -31,6 +32,7 @@ final class DragonFight extends Activity {
 
     private final Crystals crystals;
     private boolean arrived, seen;
+    private Stronghold.StepIn home;
     private Vec3 fleeing;
     private int fleeingSince;
     private int blown, still;
@@ -72,8 +74,11 @@ final class DragonFight extends Activity {
         arrived = true;
         brain.reach("at the fountain");
         if (dragon == null) {
-            if (blown > 0 || seen) brain.reach("dragon is dead");
-            return ticks() > 100 ? State.DONE : State.BUSY;
+            if (seen) brain.reach("dragon is dead");
+            BlockPos portal = seen ? portal() : null;
+            if (portal == null) return ticks() > 100 && !seen ? State.DONE : await();
+            if (home == null) home = new Stronghold.StepIn(brain, portal);
+            return home.tick();
         }
         seen = true;
         still = dragon.head.position().distanceTo(lastHead) < 0.15 ? still + 1 : 0;
@@ -110,6 +115,20 @@ final class DragonFight extends Activity {
             if (spot == null) return strike(dragon);
         }
         return blowUp(dragon);
+    }
+
+    /** The way home opens in the fountain when the dragon is dead. */
+    private BlockPos portal() {
+        int height = ground(new BlockPos(4, 0, 0)).getY();
+        for (BlockPos pos : BlockPos.betweenClosed(-2, height - 3, -2, 2, height + 3, 2)) {
+            if (brain.bot.level().getBlockState(pos).is(Blocks.END_PORTAL) && (Math.abs(pos.getX()) == 2 || Math.abs(pos.getZ()) == 2)) return pos.immutable();
+        }
+        return null;
+    }
+
+    private State await() {
+        brain.walker.legs.stop();
+        return State.BUSY;
     }
 
     /** While it breathes fire: close by, but to the side of it, for when it stops. */

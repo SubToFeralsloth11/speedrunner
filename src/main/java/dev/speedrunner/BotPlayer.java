@@ -81,6 +81,13 @@ public final class BotPlayer extends ServerPlayer {
         return bot;
     }
 
+    /** There is nobody to watch the credits, so it goes straight home. */
+    @Override
+    public void showEndCredits() {
+        seenCredits = true;
+        brain.reach("beat the game");
+    }
+
     /** Through the End portal, without the portal. */
     void teleportToEnd() {
         teleport(((EndPortalBlock) Blocks.END_PORTAL).getPortalDestination(level(), this, blockPosition()));

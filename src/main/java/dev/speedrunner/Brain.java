@@ -967,7 +967,7 @@ final class Brain {
             List<EnderMan> endermen = bot.level().getEntitiesOfClass(EnderMan.class, bot.getBoundingBox().inflate(64), enderman -> enderman.isAlive() && !enderman.isCreepy() && bot.hasLineOfSight(enderman));
             double best = pitch;
             for (int lower = 0; lower <= 60 && pitch + lower < 88; lower += 4) {
-                if (looksAtAny(endermen, yaw, pitch + lower)) continue;
+                if (looksAtAny(endermen, yaw, pitch + lower, slack)) continue;
                 best = pitch + lower;
                 break;
             }
@@ -976,11 +976,11 @@ final class Brain {
         mouse.turn(bot, yaw, pitch, slack);
     }
 
-    private boolean looksAtAny(List<EnderMan> endermen, double yaw, double pitch) {
+    private boolean looksAtAny(List<EnderMan> endermen, double yaw, double pitch, double slack) {
         Vec3 way = Vec3.directionFromRotation((float) pitch, (float) yaw);
         for (EnderMan enderman : endermen) {
             Vec3 eyes = enderman.getEyePosition().subtract(bot.getEyePosition());
-            double safe = Math.acos(1 - 0.025 / Math.max(1, eyes.length())) + Math.toRadians(PAST_EYES);
+            double safe = Math.acos(1 - 0.025 / Math.max(1, eyes.length())) + Math.toRadians(PAST_EYES + slack);
             if (eyes.normalize().dot(way) > Math.cos(safe)) return true;
         }
         return false;
