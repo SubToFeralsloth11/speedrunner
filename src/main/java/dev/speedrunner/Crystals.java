@@ -15,13 +15,14 @@ import java.util.UUID;
 final class Crystals {
     private static final double SPEED = 1.5, GRAVITY = 0.03, DRAG = 0.99, EDGE = 4.5, OFF = 1.2;
     private static final int[] DISTANCES = {18, 14, 22, 26, 11}, CLOSE_DISTANCES = {8, 7, 9, 6};
-    private static final int HIGHEST = 26, PAUSE = 6, /** Then it waits to see whether one of the two hits. */ IN_THE_AIR = 54, MOST_THROWS = 10, MOST_THROWS_CAGED = 26, GIVE_UP = 900;
+    private static final int HIGHEST = 26, HIGH = 93, PAUSE = 6, /** Then it waits to see whether one of the two hits. */ IN_THE_AIR = 54, MOST_THROWS = 10, MOST_THROWS_CAGED = 26, GIVE_UP = 900;
 
     private final Brain brain;
     private final Map<UUID, Integer> thrown = new HashMap<>();
     private EndCrystal target;
     private BlockPos stand;
     private int spent, last;
+    private boolean safe;
 
     Crystals(Brain brain) {
         this.brain = brain;
@@ -38,7 +39,7 @@ final class Crystals {
         for (EndCrystal crystal : brain.bot.level().getEntitiesOfClass(EndCrystal.class, brain.bot.getBoundingBox().inflate(130))) {
             if (thrown.getOrDefault(crystal.getUUID(), 0) >= most(crystal)) continue;
             // Those in a cage take many more, so they come last.
-            double cost = across(crystal) + (isCaged(crystal) ? 1000 : 0);
+            double cost = across(crystal) + (isCaged(crystal) ? 1000 : 0) + (isHigh(crystal) ? 300 : 0);
             if (cost < least) {
                 least = cost;
                 best = crystal;
@@ -52,6 +53,11 @@ final class Crystals {
         return brain.count(Want.SNOWBALL) > 0 && nearest() != null;
     }
 
+    /** For these it has to build a pillar, and the dragon knocks it off that. */
+    private static boolean isHigh(EndCrystal crystal) {
+        return crystal.getY() > HIGH;
+    }
+
     private double across(EndCrystal crystal) {
         return crystal.position().subtract(brain.bot.position()).horizontalDistance();
     }
@@ -63,7 +69,8 @@ final class Crystals {
     }
 
     /** Says whether there is anything left to do here. */
-    boolean tick() {
+    boolean tick(boolean safe) {
+        this.safe = safe;
         if (brain.count(Want.SNOWBALL) == 0) return false;
         if (target != null && target.isRemoved()) {
             brain.note("  broke a crystal, " + brain.bot.level().getEntitiesOfClass(EndCrystal.class, brain.bot.getBoundingBox().inflate(150)).size() + " left, " + brain.count(Want.SNOWBALL) + " snowballs");
@@ -79,6 +86,12 @@ final class Crystals {
             if (target == null) return false;
             spent = 0;
             stand = place();
+        }
+        if (isHigh(target) && !safe) {
+            // It waits on the ground until the dragon sits.
+            stand = null;
+            target = null;
+            return false;
         }
         if (stand == null) {
             thrown.put(target.getUUID(), MOST_THROWS_CAGED);

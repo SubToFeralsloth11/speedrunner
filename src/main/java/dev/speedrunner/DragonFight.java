@@ -24,7 +24,7 @@ final class DragonFight extends Activity {
     private static final double WAITING_PLACE = 9, CLOUD_MARGIN = 2.5, ARRIVED = 26, ISLAND = 70, FIREBALL_RANGE = 40, FIREBALL_MISSES = 8, AWAY = 20, ROUND = 12.5, OUT = 10, BESIDE = 9;
     private static final float HURT = 18, LOW = 10, FIT = 14;
     /** The towers are much higher than the ground. */
-    private static final int HIGHEST = 68;
+    private static final int HIGHEST = 62;
     private static final BlockPos LIKELY = new BlockPos(0, 0, 10);
     private static final double BED_HEIGHT = 0.55, BEHIND = 0.3;
     /** The head swings round after it landed. */
@@ -87,7 +87,7 @@ final class DragonFight extends Activity {
         if (!sits && !(spot != null && dragon.head.position().distanceTo(Vec3.atCenterOf(spot.head)) < 6)) {
             spot = null;
             // Its head mostly comes to rest on this side.
-            if (dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.LANDING) {
+            if (dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.LANDING && !crystals.any()) {
                 go(new Goals.Near(ground(LIKELY), 2));
                 return State.BUSY;
             }
@@ -252,7 +252,7 @@ final class DragonFight extends Activity {
             brain.hands.holdUse();
             return State.BUSY;
         }
-        if (brain.bot.getHealth() > LOW && dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.LANDING_APPROACH && crystals.tick()) return State.BUSY;
+        if (brain.bot.getHealth() > LOW && dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.LANDING_APPROACH && crystals.tick(sits || dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.LANDING)) return State.BUSY;
         double far = brain.bot.position().multiply(1, 0, 1).length();
         double place = sits ? AWAY : WAITING_PLACE;
         if (far < place - 3 || far > place + 4) {
