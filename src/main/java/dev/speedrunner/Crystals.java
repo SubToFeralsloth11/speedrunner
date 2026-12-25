@@ -14,8 +14,8 @@ import java.util.UUID;
 /** Breaks the crystals that heal the dragon by throwing snowballs onto their towers, in an arc over the edge. */
 final class Crystals {
     private static final double SPEED = 1.5, GRAVITY = 0.03, DRAG = 0.99, EDGE = 4.5, OFF = 1.2;
-    private static final int[] DISTANCES = {18, 14, 22, 26, 11};
-    private static final int HIGHEST = 26, PAUSE = 6, /** Then it waits to see whether one of the two hits. */ IN_THE_AIR = 54, MOST_THROWS = 10, GIVE_UP = 900;
+    private static final int[] DISTANCES = {18, 14, 22, 26, 11}, CLOSE_DISTANCES = {8, 7, 9, 6};
+    private static final int HIGHEST = 26, PAUSE = 6, /** Then it waits to see whether one of the two hits. */ IN_THE_AIR = 54, MOST_THROWS = 10, MOST_THROWS_CAGED = 26, GIVE_UP = 900;
 
     private final Brain brain;
     private final Map<UUID, Integer> thrown = new HashMap<>();
@@ -27,12 +27,22 @@ final class Crystals {
         this.brain = brain;
     }
 
-    /** How many it could still break. Those in a cage it leaves alone. */
+    private int most(EndCrystal crystal) {
+        return isCaged(crystal) ? MOST_THROWS_CAGED : MOST_THROWS;
+    }
+
+    /** The next one to break. */
     private EndCrystal nearest() {
         EndCrystal best = null;
+        double least = Double.MAX_VALUE;
         for (EndCrystal crystal : brain.bot.level().getEntitiesOfClass(EndCrystal.class, brain.bot.getBoundingBox().inflate(130))) {
-            if (thrown.getOrDefault(crystal.getUUID(), 0) >= MOST_THROWS || isCaged(crystal)) continue;
-            if (best == null || across(crystal) < across(best)) best = crystal;
+            if (thrown.getOrDefault(crystal.getUUID(), 0) >= most(crystal)) continue;
+            // Those in a cage take many more, so they come last.
+            double cost = across(crystal) + (isCaged(crystal) ? 1000 : 0);
+            if (cost < least) {
+                least = cost;
+                best = crystal;
+            }
         }
         return best;
     }
@@ -59,7 +69,7 @@ final class Crystals {
             brain.note("  broke a crystal, " + brain.bot.level().getEntitiesOfClass(EndCrystal.class, brain.bot.getBoundingBox().inflate(150)).size() + " left, " + brain.count(Want.SNOWBALL) + " snowballs");
             target = null;
         }
-        if (target != null && (thrown.getOrDefault(target.getUUID(), 0) >= MOST_THROWS || ++spent > GIVE_UP)) {
+        if (target != null && (thrown.getOrDefault(target.getUUID(), 0) >= most(target) || ++spent > (isCaged(target) ? GIVE_UP * 3 : GIVE_UP))) {
             thrown.put(target.getUUID(), MOST_THROWS);
             brain.note("  gives up on a crystal");
             target = null;
@@ -84,7 +94,7 @@ final class Crystals {
         }
         brain.walker.legs.stay(brain.bot.position());
         Vec3 way = middle().subtract(brain.bot.getEyePosition());
-        double pitch = pitch(way.horizontalDistance(), way.y);
+        double pitch = isCaged(target) ? steepPitch(way.horizontalDistance(), way.y) : pitch(way.horizontalDistance(), way.y);
         if (Double.isNaN(pitch)) {
             stand = place();
             return true;
@@ -109,13 +119,29 @@ final class Crystals {
     private BlockPos place() {
         Vec3 top = middle(), way = brain.bot.position().subtract(top).multiply(1, 0, 1).normalize();
         for (int up = 0; up <= HIGHEST; up += 2) {
-            for (int distance : DISTANCES) {
+            for (int distance : isCaged(target) ? CLOSE_DISTANCES : DISTANCES) {
                 BlockPos ground = brain.bot.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, BlockPos.containing(top.add(way.scale(distance))));
                 if (ground.getY() < 40 || ground.getY() > 72) continue;
-                if (!Double.isNaN(pitch(distance, top.y - (ground.getY() + up + 1.62)))) return ground.above(up);
+                double height = top.y - (ground.getY() + up + 1.62);
+                if (!Double.isNaN(isCaged(target) ? steepPitch(distance, height) : pitch(distance, height))) return ground.above(up);
             }
         }
         return null;
+    }
+
+    /** Degrees upwards to come down on something almost straight, which goes through the bars on top of a cage. */
+    private static double steepPitch(double across, double up) {
+        for (double pitch = 89.5; pitch > 60; pitch -= 0.25) {
+            double x = 0, y = -0.1, vx = SPEED * Math.cos(Math.toRadians(pitch)), vy = SPEED * Math.sin(Math.toRadians(pitch));
+            for (int tick = 0; tick < 200 && (vy > 0 || y > up); tick++) {
+                vx *= DRAG;
+                vy = (vy - GRAVITY) * DRAG;
+                x += vx;
+                y += vy;
+            }
+            if (y > up - 1.5 && Math.abs(x - across) < 0.25) return pitch;
+        }
+        return Double.NaN;
     }
 
     /** Degrees upwards to hit something this far away and this much higher, clearing the edge of the tower. NaN when it cannot. */
