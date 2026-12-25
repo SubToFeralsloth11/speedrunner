@@ -121,14 +121,14 @@ final class Crystals {
     /** Degrees upwards to hit something this far away and this much higher, clearing the edge of the tower. NaN when it cannot. */
     private static double pitch(double across, double up) {
         for (double pitch = 0; pitch < 85; pitch += 0.5) {
-            double x = 0, y = 0, vx = SPEED * Math.cos(Math.toRadians(pitch)), vy = SPEED * Math.sin(Math.toRadians(pitch));
+            double x = 0, y = -0.1, vx = SPEED * Math.cos(Math.toRadians(pitch)), vy = SPEED * Math.sin(Math.toRadians(pitch));
             boolean clear = true;
             while (x < across && y > -60) {
                 double before = y, from = x;
+                vx *= DRAG;
+                vy = (vy - GRAVITY) * DRAG;
                 x += vx;
                 y += vy;
-                vx *= DRAG;
-                vy = vy * DRAG - GRAVITY;
                 double edge = across - EDGE;
                 if (from < edge && x >= edge && before + (y - before) * (edge - from) / (x - from) < up - 0.8) clear = false;
                 if (x >= across) {

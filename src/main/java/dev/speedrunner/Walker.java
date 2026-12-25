@@ -182,7 +182,7 @@ final class Walker implements Route.Tools {
     }
 
     private boolean isAvoided(long key) {
-        return avoid.get(key) > bot.tickCount;
+        return avoid.get(key) > bot.tickCount || isPoisoned(key);
     }
 
     /** Digs what is in the way of the next step, and builds its floor. Says whether there was anything to do. */
