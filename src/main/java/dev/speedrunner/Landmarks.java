@@ -1,5 +1,6 @@
 package dev.speedrunner;
 
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -22,6 +23,7 @@ final class Landmarks {
 
     private final Map<String, BlockPos> places = new HashMap<>();
     private final Map<BlockPos, Block> blocks = new HashMap<>();
+    private final LongOpenHashSet avoid = new LongOpenHashSet();
 
     Landmarks(long seed) {
         try (InputStream file = Landmarks.class.getResourceAsStream("/routes/" + seed + ".txt")) {
@@ -32,7 +34,8 @@ final class Landmarks {
                 if (words.length != 4) continue;
                 BlockPos pos = new BlockPos(Integer.parseInt(words[1]), Integer.parseInt(words[2]), Integer.parseInt(words[3]));
                 int kind = kinds.indexOf(words[0]);
-                if (kind < 0) places.put(words[0], pos);
+                if (words[0].equals("avoid")) avoid.add(pos.asLong());
+                else if (kind < 0) places.put(words[0], pos);
                 else blocks.put(pos, BLOCKS[kind]);
             }
         } catch (IOException e) {
@@ -43,6 +46,11 @@ final class Landmarks {
     /** Blocks in the Overworld that it saw in earlier runs. */
     void recall(Memory memory) {
         blocks.forEach(memory::expect);
+    }
+
+    /** Whether this only cost time or its life in earlier runs. */
+    boolean avoids(long pos) {
+        return avoid.contains(pos);
     }
 
     /** Null when it does not know. */

@@ -785,7 +785,7 @@ final class Brain {
     }
 
     boolean isSkipped(long pos) {
-        return skipped.get(pos) > bot.tickCount;
+        return skipped.get(pos) > bot.tickCount || landmarks.avoids(pos);
     }
 
     void ignore(UUID creature) {

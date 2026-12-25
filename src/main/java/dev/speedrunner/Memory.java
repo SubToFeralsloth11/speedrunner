@@ -218,11 +218,16 @@ public final class Memory {
     /** The closest lava source that can be reached from above, or null. */
     BlockPos findLava(BlockPos from, LongPredicate skip) {
         BlockPos best = null;
+        double bestCost = Double.MAX_VALUE;
         for (Long2ObjectMap.Entry<Block> entry : landmarks.long2ObjectEntrySet()) {
             if (entry.getValue() != Blocks.LAVA || skip.test(entry.getLongKey())) continue;
             BlockPos pos = BlockPos.of(entry.getLongKey());
             if (!isOpenOrExpected(pos)) continue;
-            if (best == null || pos.distSqr(from) < best.distSqr(from)) best = pos;
+            // Digging down takes several times as long as walking.
+            double cost = Math.hypot(pos.getX() - from.getX(), pos.getZ() - from.getZ()) + Math.abs(pos.getY() - from.getY()) * 3;
+            if (cost >= bestCost) continue;
+            best = pos;
+            bestCost = cost;
         }
         return best;
     }

@@ -87,8 +87,8 @@ final class Strategy {
             if (iron + raw < ironNeeded) return obtain(Want.RAW_IRON, ironNeeded - iron);
             return obtain(Want.IRON, ironNeeded);
         }
-        Activity pickaxe = obtain(Want.IRON_PICKAXE, 1);
-        if (pickaxe != null && !brain.reached("early game done")) return pickaxe;
+        Activity pickaxe = needsIronPickaxe() ? obtain(Want.IRON_PICKAXE, 1) : null;
+        if (pickaxe != null) return pickaxe;
         int buckets = buckets();
         if (buckets < BUCKETS) return obtain(Want.BUCKET, brain.count(Want.BUCKET) + BUCKETS - buckets);
         Activity shield = obtain(Want.SHIELD, 1);
@@ -317,7 +317,14 @@ final class Strategy {
     }
 
     private int ironNeeded() {
-        return Math.max(0, BUCKETS - buckets()) * 3 + (brain.count(Want.IRON_PICKAXE) == 0 && !brain.reached("early game done") ? 3 : 0) + (brain.count(Want.SHIELD) == 0 ? 1 : 0) + (brain.count(Want.FLINT_AND_STEEL) == 0 ? 1 : 0);
+        return Math.max(0, BUCKETS - buckets()) * 3 + (needsIronPickaxe() ? 3 : 0) + (brain.count(Want.SHIELD) == 0 ? 1 : 0) + (brain.count(Want.FLINT_AND_STEEL) == 0 ? 1 : 0);
+    }
+
+    /** Only worth it when it is a long way down to the lava. */
+    private boolean needsIronPickaxe() {
+        if (brain.count(Want.IRON_PICKAXE) > 0 || brain.reached("early game done")) return false;
+        BlockPos lava = brain.memory().findLava(brain.bot.blockPosition().atY(brain.surfaceHeight()), brain::isSkipped);
+        return lava == null || lava.getY() < 0;
     }
 
     private boolean needsIron() {
