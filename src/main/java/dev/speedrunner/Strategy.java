@@ -45,6 +45,8 @@ final class Strategy {
     private static final int AXES = 3, AXES_LEFT = 2, BEDS = 6, SNOWBALLS = 32, SUPPLIES_RANGE = 170, SUPPLIES_TICKS = 18000, UNDER_THE_SEA = 48;
 
     private final Brain brain;
+    private static final float FIT_TO_HUNT = 17;
+
     private int suppliesSince = -1;
     private int digSide, foodSearch, foodSince = -1, watched;
 
@@ -328,6 +330,10 @@ final class Strategy {
             Pit pit = Pit.beside(brain, near);
             if (pit != null) return pit;
         }
+        // Every fight starts healthy. Most of what it loses, it loses to fire that is still burning from the last one.
+        BlockPos pit = brain.pit();
+        boolean heals = brain.bestFood() != null || brain.bot.getFoodData().getFoodLevel() >= 18;
+        if (pit != null && heals && !brain.isSkipped(pit.asLong()) && pit.closerThan(brain.bot.blockPosition(), 12) && (brain.bot.isOnFire() || brain.bot.getHealth() < FIT_TO_HUNT)) return Pit.back(brain);
         Activity blaze = hunt(memory, EntityTypes.BLAZE, known == null ? 40 : known.closerThan(brain.bot.blockPosition(), 12) ? 12 : 7);
         if (blaze != null) {
             watched = 0;
