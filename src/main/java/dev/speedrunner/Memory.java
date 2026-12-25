@@ -8,6 +8,7 @@ import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EntityTypes;
@@ -42,7 +43,7 @@ public final class Memory {
     private static final int CAVE_WATER = 60;
     /** How far the ores of one place are apart, and what going to the next place costs. */
     private static final double VEIN = 9, NEXT_TRIP = 40;
-    private static final int MAX_LANDMARKS = 20_000;
+    private static final int MAX_LANDMARKS = 20_000, FAR = 160;
 
     /** Something that moves, where it was last seen. */
     public record Sighting(UUID id, EntityType<?> type, String name, Vec3 pos, long tick, ItemStack item) {}
@@ -117,7 +118,7 @@ public final class Memory {
         if (state.is(Blocks.NETHER_BRICKS)) fortress.put(key, pos);
         if (!Cells.isLandmark(state)) {
             landmarks.remove(pos);
-        } else if (landmarks.size() < MAX_LANDMARKS) {
+        } else if (landmarks.size() < MAX_LANDMARKS || !isCommon(state.getBlock())) {
             landmarks.put(pos, state.getBlock());
             if (knownKinds.add(state.getBlock())) curiosity = Vec3.atCenterOf(new BlockPos(x, y, z));
         }
@@ -154,7 +155,16 @@ public final class Memory {
         return SectionPos.asLong(x >> 4, 0, z >> 4);
     }
 
+    /** There are thousands of these on a long way. */
+    private static boolean isCommon(Block block) {
+        return block == Blocks.GRAVEL || block == Blocks.LAVA || block.defaultBlockState().is(BlockTags.LOGS) || Want.isOre(block);
+    }
+
     void forgetFarPlaces(BlockPos from) {
+        if (landmarks.size() > MAX_LANDMARKS * 3 / 4) {
+            landmarks.long2ObjectEntrySet().removeIf(entry -> isCommon(entry.getValue())
+                    && Math.hypot(BlockPos.getX(entry.getLongKey()) - from.getX(), BlockPos.getZ(entry.getLongKey()) - from.getZ()) > FAR);
+        }
         if (sections.size() <= MAX_SECTIONS) return;
         SectionPos here = SectionPos.of(from);
         List<Long> keys = new ArrayList<>(sections.keySet());
