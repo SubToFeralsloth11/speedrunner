@@ -407,7 +407,7 @@ final class Strategy {
         return brain.bot.getBlockY() > brain.surfaceHeight() - 12 && !brain.reached("early game done") ? Landmarks.VILLAGE : null;
     }
 
-    private int rods() {
+    int rods() {
         return brain.knows(Landmarks.EYES) ? KNOWN_RODS : RODS;
     }
 

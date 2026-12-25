@@ -69,6 +69,7 @@ final class Brain {
     private static final int UNDERGROUND = 8, WET_TICKS = 50, PLUGGING_TICKS = 400;
     /** Below the first it goes home through the portal, when that is close enough, and above the last it changes its mind. */
     private static final float GO_HOME = 16, READY_AGAIN = 19;
+    private static final double CLOSE_BLAZE = 2.5;
     private static final int HOME_RANGE = 70, BACK_TO_PIT = 12, INTO_PIT = 14;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -312,6 +313,16 @@ final class Brain {
         walker.legs.tick(memory, hands.wantsToSneak());
     }
 
+    /** The nearest blaze that is close enough to beat it and that it can see, or null. */
+    LivingEntity closeBlaze() {
+        LivingEntity nearest = null;
+        for (Blaze blaze : bot.level().getEntitiesOfClass(Blaze.class, bot.getBoundingBox().inflate(CLOSE_BLAZE))) {
+            if (!blaze.isAlive() || blaze.distanceTo(bot) > CLOSE_BLAZE || !bot.hasLineOfSight(blaze)) continue;
+            if (nearest == null || blaze.distanceTo(bot) < nearest.distanceTo(bot)) nearest = blaze;
+        }
+        return nearest;
+    }
+
     /** On its way into the hole it does not stop for them: out there more keep coming. */
     private boolean blockVolley(Memory memory) {
         return !(activity instanceof Pit) && volleys.block(memory);
@@ -364,7 +375,10 @@ final class Brain {
             return false;
         }
         // Every second it still burns costs another point.
-        if (bot.getHealth() - bot.getRemainingFireTicks() / 20f < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) goingHome = true;
+        if (bot.getHealth() - bot.getRemainingFireTicks() / 20f < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) {
+            if (!goingHome) note("  goes home to heal, health " + Math.round(bot.getHealth()) + ", " + (bestFood() == null ? "no food left" : "has food") + ", " + (pit == null ? "no hole" : isSkipped(pit.asLong()) ? "gave up on its hole" : "hole " + pit.distManhattan(bot.blockPosition()) + " away"));
+            goingHome = true;
+        }
         if (bot.getHealth() >= READY_AGAIN) goingHome = false;
         if (!goingHome) return false;
         if (!bot.level().getBlockState(portalThere).is(Blocks.NETHER_PORTAL)) {
@@ -384,6 +398,9 @@ final class Brain {
             fighter.strike(close);
             return true;
         }
+        // With one right behind it, it would not get there.
+        LivingEntity chaser = closeBlaze();
+        if (chaser != null && fighter.fight(chaser)) return true;
         if (walker.go(new Goals.At(portalThere), true, memory) != Walker.Result.BLOCKED) return true;
         goingHome = false;
         portalThere = null;

@@ -84,7 +84,7 @@ final class ActionCommand {
             case NETHER_PORTAL -> strategy.towardsNether() == null ? fail(source, "The speedrunner is already in the Nether")
                     : start(source, brain, action, false, strategy::towardsNether, tell);
             case BLAZE_RODS -> {
-                int rods = brain.count(Want.BLAZE_ROD) + Strategy.RODS;
+                int rods = brain.count(Want.BLAZE_ROD) + strategy.rods();
                 yield start(source, brain, action, false, () -> strategy.towardsRods(rods), tell);
             }
             case ENDER_PEARLS -> {
