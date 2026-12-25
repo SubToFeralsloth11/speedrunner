@@ -15,7 +15,7 @@ import java.util.UUID;
 final class Crystals {
     private static final double SPEED = 1.5, GRAVITY = 0.03, DRAG = 0.99, EDGE = 4.5, OFF = 1.2;
     private static final int[] DISTANCES = {18, 14, 22, 26, 11}, CLOSE_DISTANCES = {8, 7, 9, 6};
-    private static final int HIGHEST = 26, HIGH = 93, PAUSE = 6, /** Then it waits to see whether one of the two hits. */ IN_THE_AIR = 54, MOST_THROWS = 10, MOST_THROWS_CAGED = 26, GIVE_UP = 900;
+    private static final int HIGHEST = 26, HIGH = 96, PAUSE = 6, /** Then it waits to see whether one of the two hits. */ IN_THE_AIR = 54, MOST_THROWS = 10, MOST_THROWS_CAGED = 26, GIVE_UP = 900;
 
     private final Brain brain;
     private final Map<UUID, Integer> thrown = new HashMap<>();

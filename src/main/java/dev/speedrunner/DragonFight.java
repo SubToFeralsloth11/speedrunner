@@ -24,7 +24,7 @@ final class DragonFight extends Activity {
     private static final double WAITING_PLACE = 9, CLOUD_MARGIN = 2.5, ARRIVED = 26, ISLAND = 70, FIREBALL_RANGE = 40, FIREBALL_MISSES = 8, AWAY = 20, ROUND = 12.5, OUT = 10, BESIDE = 9;
     private static final float HURT = 18, LOW = 10, FIT = 14;
     /** The towers are much higher than the ground. */
-    private static final int HIGHEST = 62;
+    private static final int HIGHEST = 62, LOWEST = 52;
     private static final BlockPos LIKELY = new BlockPos(0, 0, 10);
     private static final double BED_HEIGHT = 0.55, BEHIND = 0.3;
     /** The head swings round after it landed. */
@@ -70,7 +70,8 @@ final class DragonFight extends Activity {
         brain.walker.clouds(level.getEntitiesOfClass(AreaEffectCloud.class, brain.bot.getBoundingBox().inflate(40)));
         EnderDragon dragon = level.getDragons().stream().filter(d -> d.dragonDeathTime == 0 && d.isAlive()).findFirst().orElse(null);
         if (ticks() % 100 == 0 && dragon != null) brain.note("  dragon " + Mth.ceil(dragon.getHealth()) + " health, " + dragon.getPhaseManager().getCurrentPhase().getPhase());
-        if (brain.bot.position().multiply(1, 0, 1).length() > (arrived ? ISLAND : ARRIVED + 1)) return go(new Goals.Towards(0, 0, HIGHEST, ARRIVED));
+        // It may also be under the island.
+        if (brain.bot.position().multiply(1, 0, 1).length() > (arrived ? ISLAND : ARRIVED + 1) || brain.bot.getY() < LOWEST) return go(new Goals.Near(new BlockPos((int) ARRIVED - 6, HIGHEST, 0), 7));
         arrived = true;
         brain.reach("at the fountain");
         if (dragon == null) {
