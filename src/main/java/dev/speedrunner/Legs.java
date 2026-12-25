@@ -1,5 +1,6 @@
 package dev.speedrunner;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
@@ -10,6 +11,7 @@ import java.util.List;
 /** Follows a route by pressing the movement keys: W, A, S, D, space and sprint. */
 final class Legs {
     private static final double BODY = 0.28;
+    private static final double LOW_LANDING = 1.6;
     private static final int LOOK_AHEAD_STEPS = 12;
     private static final double LANDING_ROOM = 4.5;
     /** Going down this many steps from full speed is about how far it slides after letting go. */
@@ -317,12 +319,24 @@ final class Legs {
         return !Double.isNaN(floor) && floor - bot.getY() > Route.STEP_HEIGHT;
     }
 
+    /** Right under a ceiling a jump is over in no time, and each one gives a new push, so it jumps all the time. */
+    private boolean underLowCeiling(Memory memory, Vec3 along) {
+        if (!bot.isSprinting() || !bot.onGround()) return false;
+        for (double ahead = 0; ahead <= LOW_LANDING; ahead += LOW_LANDING / 2) {
+            BlockPos head = BlockPos.containing(bot.position().add(along.scale(ahead)).add(0, 2.1, 0));
+            if (memory.kind(head.getX(), head.getY(), head.getZ()) != Cells.SOLID) return false;
+        }
+        Vec3 landing = bot.position().add(along.scale(LOW_LANDING));
+        return Ground.safeBelow(memory, landing) && Ground.straight(memory, bot.position(), landing, BODY, false);
+    }
+
     /** Sprint-jumping, in bursts like the player does, wherever the ground ahead is level and clear. */
     private boolean hop(Memory memory, Vec3 along, double length) {
         if (--hopSwitch < 0) {
             hopping = !hopping;
             hopSwitch = hopping ? 60 + random.nextInt(100) : 10 + random.nextInt(40);
         }
+        if (underLowCeiling(memory, along)) return true;
         if (!hopping || !bot.isSprinting() || bot.getDeltaMovement().horizontalDistance() < 0.12) return false;
         return length >= LANDING_ROOM && Ground.straight(memory, bot.position(), bot.position().add(along.scale(LANDING_ROOM)), BODY, true);
     }
