@@ -543,7 +543,7 @@ final class Brain {
             BlockPos pos = bot.blockPosition().above(up);
             if (Route.blocks(memory().kind(pos.getX(), pos.getY(), pos.getZ()))) ceiling = pos;
             // What its head bumps into may be beside that, or something it never saw.
-            if (pos.getY() < body.maxY - 0.1 || pos.getY() > body.maxY + 0.3) continue;
+            if (pos.getY() < body.maxY - 0.1 || pos.getY() > body.maxY + 1) continue;
             for (BlockPos over : BlockPos.betweenClosed(BlockPos.containing(body.minX, pos.getY(), body.minZ), BlockPos.containing(body.maxX, pos.getY(), body.maxZ))) {
                 if (ceiling == null && !bot.level().getBlockState(over).getCollisionShape(bot.level(), over).isEmpty()) ceiling = over.immutable();
             }
