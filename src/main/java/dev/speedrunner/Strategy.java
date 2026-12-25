@@ -45,7 +45,6 @@ final class Strategy {
     private static final int AXES = 3, AXES_LEFT = 2, BEDS = 6, SNOWBALLS = 32, SUPPLIES_RANGE = 170, SUPPLIES_TICKS = 18000, UNDER_THE_SEA = 48;
 
     private final Brain brain;
-    private BlockPos fetch;
     private int suppliesSince = -1;
     private int digSide, foodSearch, foodSince = -1, watched;
 
@@ -321,16 +320,15 @@ final class Strategy {
         if (pickUp != null) return pickUp;
         if (brain.bot.level().dimension() != Level.NETHER) return towardsNether();
         if (!hasTool(Want.STONE_PICKAXE)) return obtain(Want.STONE_PICKAXE, 1);
-        if (fetch != null) {
-            BlockPos place = fetch;
-            fetch = null;
-            if (place.closerThan(brain.bot.blockPosition(), 9)) return new Activities.Go(brain, new Goals.Near(place, 2), true, 160);
-        }
-        // Where it knows a spawner, it does not follow them all over the fortress.
         BlockPos known = brain.place(Landmarks.SPAWNER);
+        // First the place to heal in, right where it fights.
         BlockPos near = memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
-        boolean pits = near != null && near.closerThan(brain.bot.blockPosition(), 8) && Pit.beside(brain, near) != null;
-        Activity blaze = pits ? null : hunt(memory, EntityTypes.BLAZE, known == null ? 40 : known.closerThan(brain.bot.blockPosition(), 12) ? 12 : 7);
+        if (near == null && known != null) near = known;
+        if (near != null && near.closerThan(brain.bot.blockPosition(), 7) && (brain.pit() == null || !brain.pit().closerThan(near, 4))) {
+            Pit pit = Pit.beside(brain, near);
+            if (pit != null) return pit;
+        }
+        Activity blaze = hunt(memory, EntityTypes.BLAZE, known == null ? 40 : known.closerThan(brain.bot.blockPosition(), 12) ? 12 : 7);
         if (blaze != null) {
             watched = 0;
             return blaze;
@@ -339,8 +337,6 @@ final class Strategy {
         BlockPos spawner = memory.findLandmark(at, block -> block == Blocks.SPAWNER, brain::isSkipped);
         if (spawner != null) {
             brain.reach("blaze spawner found");
-            Pit pit = spawner.closerThan(at, 7) ? Pit.beside(brain, spawner) : null;
-            if (pit != null) return pit;
             if (spawner.closerThan(at, 7) && ++watched > WATCH_OFTEN) { // none come out, or not where it can see them
                 watched = 0;
                 brain.skip(spawner);
@@ -349,8 +345,7 @@ final class Strategy {
         }
         if (known != null && !brain.isSkipped(known.asLong()) && brain.failures() < 3) {
             if (!known.closerThan(at, 7)) return new Activities.Go(brain, new Goals.Near(known, 4), true, 2400, known);
-            Pit pit = Pit.beside(brain, known);
-            return pit != null ? pit : new Activities.Watch(brain, 30);
+            return new Activities.Watch(brain, 30);
         }
         BlockPos fortress = memory.findFortress(at, brain::isSkipped);
         if (fortress != null) {
@@ -643,20 +638,6 @@ final class Strategy {
                 .filter(sighting -> sighting.pos().distanceTo(brain.bot.position()) < 64)
                 .min(Comparator.comparingDouble(sighting -> sighting.pos().distanceTo(brain.bot.position())))
                 .map(sighting -> (Activity) new Activities.Hunt(brain, sighting)).orElse(null);
-    }
-
-    /** Where a blaze died, and what it dropped may lie out of sight. */
-    void fetch(BlockPos pos) {
-        fetch = pos;
-    }
-
-    boolean hasToFetch() {
-        return fetch != null;
-    }
-
-    boolean seesRod() {
-        return brain.memory().creatures().values().stream().anyMatch(sighting -> Want.BLAZE_ROD.matches.test(sighting.item()) && !brain.isIgnored(sighting.id())
-                && sighting.pos().distanceTo(brain.bot.position()) < 10);
     }
 
     boolean seesPearl() {

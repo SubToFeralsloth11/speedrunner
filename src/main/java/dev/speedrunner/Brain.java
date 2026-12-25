@@ -69,7 +69,7 @@ final class Brain {
     private static final int UNDERGROUND = 8, WET_TICKS = 50, PLUGGING_TICKS = 400;
     /** Below the first it goes home through the portal, when that is close enough, and above the last it changes its mind. */
     private static final float GO_HOME = 16, READY_AGAIN = 19;
-    private static final int HOME_RANGE = 70, BACK_TO_PIT = 7;
+    private static final int HOME_RANGE = 70, BACK_TO_PIT = 12, INTO_PIT = 12;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
     final BotPlayer bot;
@@ -350,7 +350,14 @@ final class Brain {
      */
     private boolean goHome(Memory memory) {
         if (bot.level().dimension() != Level.NETHER || portalThere == null) return false;
-        if ((holdsPlace() || pit != null && pit.closerThan(bot.blockPosition(), BACK_TO_PIT)) && bestFood() != null) return false; // the hole is safer
+        if (holdsPlace()) return false;
+        if (pit != null && !isSkipped(pit.asLong()) && pit.closerThan(bot.blockPosition(), BACK_TO_PIT) && (bestFood() != null || bot.getFoodData().getFoodLevel() >= 18)) {
+            // Its hole is much closer than the portal.
+            if (bot.getHealth() - bot.getRemainingFireTicks() / 20f >= INTO_PIT) return false;
+            drop();
+            activity = Pit.back(this);
+            return false;
+        }
         // Every second it still burns costs another point.
         if (bot.getHealth() - bot.getRemainingFireTicks() / 20f < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) goingHome = true;
         if (bot.getHealth() >= READY_AGAIN) goingHome = false;
@@ -848,12 +855,6 @@ final class Brain {
         }
         foe = worst;
         if (worst == null) return false;
-        if (worst instanceof Blaze && pit != null && !isSkipped(pit.asLong()) && pit.closerThan(bot.blockPosition(), BACK_TO_PIT)) {
-            // Up here it is only for what they dropped.
-            drop();
-            activity = Pit.back(this);
-            return false;
-        }
         if (worst instanceof EnderMan && shelter != null && shelter.isClose()) {
             // Back to where they cannot follow it.
             drop();
