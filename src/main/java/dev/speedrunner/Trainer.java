@@ -71,7 +71,7 @@ final class Trainer {
         before(server); // so that the commands have a world to change
         for (String command : System.getProperty("speedrunner.setup", "").split(";")) {
             if (command.startsWith("near ")) placeNear(server, command.trim().split(" "));
-            else if (!command.isBlank()) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command.trim());
+            else if (!command.isBlank() && !command.startsWith("#") && !command.startsWith("after ")) server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), command.trim());
         }
         String action = System.getProperty("speedrunner.action");
         if (action != null) {

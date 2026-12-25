@@ -41,6 +41,7 @@ enum Want {
     FLINT(is(Items.FLINT)),
     FLINT_AND_STEEL(is(Items.FLINT_AND_STEEL)),
     SHIELD(is(Items.SHIELD)),
+    BOAT(stack -> stack.is(ItemTags.BOATS)),
     BLAZE_ROD(is(Items.BLAZE_ROD)),
     ENDER_PEARL(is(Items.ENDER_PEARL)),
     BLAZE_POWDER(is(Items.BLAZE_POWDER)),
@@ -97,6 +98,7 @@ enum Want {
         SHEARS.craft(1, " I", "I ");
         BLAZE_POWDER.craft(2, "R");
         ENDER_EYE.craft(1, "BE");
+        BOAT.craft(1, "P P", "PPP");
         SHIELD.craft(1, "PIP", "PPP", " P ");
         IRON_HELMET.craft(1, "III", "I I");
         IRON_CHESTPLATE.craft(1, "I I", "III", "III");

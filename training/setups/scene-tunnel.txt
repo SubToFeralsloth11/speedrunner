@@ -1,0 +1,10 @@
+# staged
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 420 -660 500 -620
+fill 428 38 -645 496 46 -635 stone
+fill 431 41 -641 488 42 -639 air
+fill 489 41 -641 489 42 -639 iron_ore
+give Speedrunner stone_pickaxe
+give Speedrunner stone_axe
+give Speedrunner cobblestone 20
+tp Speedrunner 432.5 41 -639.5 -90 10

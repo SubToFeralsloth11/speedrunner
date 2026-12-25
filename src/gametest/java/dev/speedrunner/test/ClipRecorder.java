@@ -26,6 +26,8 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -48,6 +50,9 @@ public class ClipRecorder implements FabricClientGameTest {
     private ClientGameTestContext game;
     private TestSingleplayerContext world;
     private Path out;
+    /** For staged scenes: what happens this many ticks into the film. */
+    private final Map<Integer, String> later = new HashMap<>();
+    private boolean staged;
     private double cameraYaw, cameraDistance;
     /** Where he looks, smoothed once and twice. */
     private double[] yaw, pitch;
@@ -193,11 +198,19 @@ public class ClipRecorder implements FabricClientGameTest {
             game.waitFor(mc -> bot(mc) != null, 1200);
             String setup = System.getProperty("speedrunner.practice", "");
             if (!setup.isEmpty()) { // a part of the run by itself, starting with what he would have by then
-                for (String line : Files.readAllLines(Path.of(setup))) if (!line.isBlank()) server(line);
-                server("execute as @a[name=!Speedrunner] run speedrunner action " + System.getProperty("speedrunner.practiceAction"));
+                List<String> lines = Files.readAllLines(Path.of(setup)).stream().filter(line -> !line.isBlank()).toList();
+                for (String line : lines) if (!line.startsWith("#") && !line.startsWith("after ")) server(line);
+                staged = lines.contains("# staged");
+                for (String line : lines) if (line.startsWith("after ")) later.put(Integer.parseInt(line.split(" ")[1]), line.split(" ", 3)[2]);
+                String action = "execute as @a[name=!Speedrunner] run speedrunner action " + System.getProperty("speedrunner.practiceAction");
+                if (!staged) server(action);
                 server("execute at Speedrunner run tp @a[name=!Speedrunner] ~ ~1 ~");
                 game.waitTicks(40);
                 game.waitFor(mc -> bot(mc) != null, 1200);
+                if (staged) { // he only starts once the camera is rolling, from where he was put
+                    server(lines.stream().filter(line -> line.contains("tp Speedrunner")).reduce((a, b) -> b).orElseThrow());
+                    later.put(8, action);
+                }
             }
             return filmRun("run" + attempt, Integer.getInteger("speedrunner.most", 30000), follow(4.5, 1.9));
         } catch (IOException | InterruptedException e) {
@@ -230,6 +243,7 @@ public class ClipRecorder implements FabricClientGameTest {
                 }
             };
             for (int tick = 0; tick < most && gone < GONE; tick++) {
+                if (later.containsKey(tick)) server(later.get(tick));
                 game.waitTick();
                 look();
                 boolean there = game.computeOnClient(mc -> {

@@ -48,6 +48,8 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
+    private static final int BOAT_PLANKS = 5;
+
     private int suppliesSince = -1;
     private int digSide, foodSearch, foodSince = -1, watched;
 
@@ -295,12 +297,22 @@ final class Strategy {
         return lava == null ? lookForLava(at) : new Activities.Fill(brain, lava, Want.LAVA_BUCKET);
     }
 
+    /** A boat catches a fall in the Nether, where water does not work. Only from planks it has left over, or null. */
+    private Activity spareBoat() {
+        if (brain.count(Want.BOAT) > 0 || brain.reached("spare boat") || !hasPlace(Want.TABLE) && brain.count(Want.TABLE) == 0) return null;
+        // All five have to be of the same wood.
+        long kinds = brain.bot.getInventory().getNonEquipmentItems().stream().filter(Want.PLANKS.matches).map(ItemStack::getItem).distinct().count();
+        if (kinds != 1 || brain.count(Want.PLANKS) < BOAT_PLANKS) return null;
+        brain.reach("spare boat");
+        return new Activities.Craft(brain, Want.BOAT, 1);
+    }
+
     /** Eats and heals before it goes in, because hungry and hurt it does not last there. Null when it is as ready as it can be. */
     private Activity getReady() {
         int food = brain.bot.getFoodData().getFoodLevel();
         if (food < FULL && brain.bestFood() != null) return new Activities.Eat(brain);
         if (food >= FULL && brain.bot.getHealth() < READY_HEALTH) return new Activities.Rest(brain);
-        if (food >= FULL) return null;
+        if (food >= FULL) return spareBoat();
         // Out there in the dark it would only get hurt more, so it waits for the day in its hole.
         if (isNight()) return brain.bot.getHealth() < READY_HEALTH ? new Activities.Watch(brain, 100) : null;
         if (foodSearch >= FOOD_SEARCH_TICKS * 3) return null;

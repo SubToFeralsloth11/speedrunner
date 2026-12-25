@@ -1,0 +1,8 @@
+# staged
+give Speedrunner flint_and_steel
+give Speedrunner stone_axe
+give Speedrunner bucket
+execute at Speedrunner run spreadplayers ~ ~ 0 1 false Speedrunner
+execute at Speedrunner run summon cow ~5 ~1 ~3
+execute at Speedrunner run summon pig ~-4 ~1 ~5
+execute as Speedrunner at @s run tp Speedrunner ~ ~ ~ 0 10
