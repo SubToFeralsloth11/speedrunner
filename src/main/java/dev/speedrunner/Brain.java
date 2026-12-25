@@ -398,9 +398,6 @@ final class Brain {
             fighter.strike(close);
             return true;
         }
-        // With one right behind it, it would not get there.
-        LivingEntity chaser = closeBlaze();
-        if (chaser != null && fighter.fight(chaser)) return true;
         if (walker.go(new Goals.At(portalThere), true, memory) != Walker.Result.BLOCKED) return true;
         goingHome = false;
         portalThere = null;
