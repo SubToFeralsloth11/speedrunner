@@ -91,6 +91,7 @@ final class Brain {
     private final Map<ResourceKey<Level>, Memory> memories = new HashMap<>();
     private final Long2LongOpenHashMap skipped = new Long2LongOpenHashMap();
     private final Set<UUID> ignored = new HashSet<>();
+    private final Set<UUID> missed = new HashSet<>();
     private final Map<String, Integer> milestones = new LinkedHashMap<>();
     /** -Dspeedrunner.diary=true prints it. */
     private Consumer<String> diary = Boolean.getBoolean("speedrunner.diary") ? line -> System.out.println("[diary] " + line) : line -> {};
@@ -992,6 +993,11 @@ final class Brain {
 
     void ignore(UUID creature) {
         ignored.add(creature);
+    }
+
+    /** Whether this is the first time that it did not get this. */
+    boolean missed(UUID item) {
+        return missed.add(item);
     }
 
     boolean isIgnored(UUID creature) {

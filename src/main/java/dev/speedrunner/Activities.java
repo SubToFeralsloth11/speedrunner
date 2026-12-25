@@ -96,7 +96,7 @@ final class Activities {
 
         @Override
         int limit() {
-            return 120;
+            return Hands.isSpare(item.item()) ? 120 : 300;
         }
 
         @Override
@@ -124,7 +124,8 @@ final class Activities {
 
         @Override
         void failed() {
-            brain.ignore(item.id());
+            // Something worth having gets a second try, from where it stands then.
+            if (Hands.isSpare(item.item()) || !brain.missed(item.id())) brain.ignore(item.id());
         }
 
         @Override
