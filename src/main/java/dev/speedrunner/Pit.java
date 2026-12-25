@@ -3,13 +3,14 @@ package dev.speedrunner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /** A hole two deep right next to a spawner of blazes, with a lid. It heals in there, and comes out again to fight. */
 final class Pit extends Activity {
     private static final int GETTING_IN = 900;
-    private static final float HEALED = 19;
+    private static final float HEALED = 19, CLOSE = 2.5f;
 
     private final BlockPos bottom;
     private boolean in, inside;
@@ -60,6 +61,10 @@ final class Pit extends Activity {
     State tick() {
         boolean there = brain.bot.blockPosition().equals(bottom) && brain.bot.onGround();
         if (!in) {
+            // One that is right there knocks it away from the hole again and again, so that one comes first.
+            LivingEntity close = closeBlaze();
+            if (close != null && !inside && brain.fighter.fight(close)) return State.BUSY;
+            if (close != null && inside) return hit(close);
             if (!there && !inside) return ticks() > GETTING_IN || brain.walker.go(new Goals.At(bottom), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             // It comes up from below, out of their sight, and closes the way behind it.
             inside = true;
@@ -88,13 +93,27 @@ final class Pit extends Activity {
         return brain.bot.getHealth() >= HEALED || full < 18 ? State.DONE : State.BUSY;
     }
 
+    private State hit(LivingEntity body) {
+        brain.hands.select(Want::isWeapon);
+        brain.hands.lookAt(body.getBoundingBox().getCenter(), 1.5);
+        brain.fighter.strike(body);
+        return State.BUSY;
+    }
+
+    /** The nearest blaze that is close enough to beat it and that it can see, or null. */
+    private LivingEntity closeBlaze() {
+        LivingEntity nearest = null;
+        for (Blaze blaze : brain.bot.level().getEntitiesOfClass(Blaze.class, brain.bot.getBoundingBox().inflate(CLOSE))) {
+            if (!blaze.isAlive() || blaze.distanceTo(brain.bot) > CLOSE || !brain.bot.hasLineOfSight(blaze)) continue;
+            if (nearest == null || blaze.distanceTo(brain.bot) < nearest.distanceTo(brain.bot)) nearest = blaze;
+        }
+        return nearest;
+    }
+
     /** No block goes where a blaze is, so that has to be hit out of the way first. */
     private State close(BlockPos pos) {
         for (LivingEntity body : brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), body -> body != brain.bot && body.isAlive())) {
-            brain.hands.select(Want::isWeapon);
-            brain.hands.lookAt(body.getBoundingBox().getCenter(), 1.5);
-            brain.fighter.strike(body);
-            return State.BUSY;
+            return hit(body);
         }
         return brain.hands.place(pos, Hands::isSpare, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
     }
