@@ -12,6 +12,9 @@ import net.minecraft.world.entity.projectile.hurtingprojectile.DragonFireball;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Waits near the fountain until the dragon sits down on it, and then blows up beds under its head. Every bed takes about a quarter of
  * its health. A block between the bed and itself takes the blast.
@@ -28,6 +31,8 @@ final class DragonFight extends Activity {
 
     private final Crystals crystals;
     private boolean arrived, seen;
+    private Vec3 fleeing;
+    private int fleeingSince;
     private int blown, still;
     private Vec3 lastHead = Vec3.ZERO;
     private Spot spot;
@@ -120,37 +125,68 @@ final class DragonFight extends Activity {
     /** Gets away from the purple clouds, and from the fireballs that make them before they are there. */
     private boolean inCloud() {
         Vec3 me = brain.bot.position();
+        List<Vec3> middles = new ArrayList<>();
+        List<Double> sizes = new ArrayList<>();
+        boolean danger = false;
         for (DragonFireball ball : brain.bot.level().getEntitiesOfClass(DragonFireball.class, brain.bot.getBoundingBox().inflate(FIREBALL_RANGE))) {
             Vec3 speed = ball.getDeltaMovement(), way = me.subtract(ball.position());
             if (speed.lengthSqr() < 1e-4 || speed.dot(way) <= 0) continue;
             Vec3 lands = ball.position().add(speed.normalize().scale(speed.normalize().dot(way)));
-            if (lands.distanceTo(me) < FIREBALL_MISSES) return flee(lands, FIREBALL_MISSES);
+            if (lands.distanceTo(me) > FIREBALL_MISSES) continue;
+            middles.add(lands);
+            sizes.add(FIREBALL_MISSES);
+            danger = true;
         }
-        AreaEffectCloud worst = null;
-        double least = CLOUD_MARGIN;
-        for (AreaEffectCloud cloud : brain.bot.level().getEntitiesOfClass(AreaEffectCloud.class, brain.bot.getBoundingBox().inflate(12))) {
-            double left = cloud.position().subtract(me).horizontalDistance() - cloud.getRadius();
-            if (left < least && Math.abs(cloud.getY() - me.y) < 4) {
-                least = left;
-                worst = cloud;
+        for (AreaEffectCloud cloud : brain.bot.level().getEntitiesOfClass(AreaEffectCloud.class, brain.bot.getBoundingBox().inflate(20))) {
+            if (Math.abs(cloud.getY() - me.y) > 4) continue;
+            middles.add(cloud.position());
+            sizes.add(cloud.getRadius() + CLOUD_MARGIN);
+            danger |= cloud.position().subtract(me).horizontalDistance() < cloud.getRadius() + CLOUD_MARGIN;
+        }
+        if (!danger) {
+            fleeing = null;
+            return false;
+        }
+        // The same way for a moment, because back and forth it never gets out.
+        if (fleeing == null || ticks() - fleeingSince > 14 || !canRun(fleeing)) {
+            fleeing = null;
+            double least = Double.MAX_VALUE;
+            for (int i = 0; i < 24; i++) {
+                Vec3 way = Vec3.directionFromRotation(0, i * 15);
+                double far = 0.5;
+                while (far < 24 && isIn(me.add(way.scale(far)), middles, sizes)) far += 0.5;
+                if (far < least && canRun(way)) {
+                    least = far;
+                    fleeing = way;
+                }
             }
+            fleeingSince = ticks();
         }
-        return worst != null && flee(worst.position(), worst.getRadius() + CLOUD_MARGIN + 1.5);
-    }
-
-    /** Straight away, as long as there is ground to run on. */
-    private boolean flee(Vec3 from, double distance) {
-        Vec3 me = brain.bot.position(), way = me.subtract(from).multiply(1, 0, 1);
-        way = way.lengthSqr() < 0.01 ? new Vec3(1, 0, 0) : way.normalize();
-        for (int turn : new int[] {0, 40, -40, 80, -80}) {
-            Vec3 there = me.add(way.yRot((float) Math.toRadians(turn)).scale(3));
-            int height = ground(BlockPos.containing(there)).getY();
-            if (Math.abs(height - me.y) > 1.3 || !Ground.straight(brain.memory(), me, there, 0.3, false)) continue;
-            brain.walker.legs.push(there.subtract(me).multiply(1, 0, 1).normalize(), true, height > me.y + 0.6);
-            brain.hands.lookAt(there.add(0, 1.4, 0), 10);
+        if (fleeing == null) {
+            go(new Goals.Away(middles.getFirst(), sizes.getFirst() + 2));
             return true;
         }
-        go(new Goals.Away(from, distance));
+        Vec3 there = me.add(fleeing.scale(2));
+        brain.walker.stop();
+        brain.walker.legs.push(fleeing, true, ground(BlockPos.containing(me.add(fleeing))).getY() > me.y + 0.6);
+        brain.hands.lookAt(there.add(0, 1.2, 0), 10);
+        return true;
+    }
+
+    private static boolean isIn(Vec3 place, List<Vec3> middles, List<Double> sizes) {
+        for (int i = 0; i < middles.size(); i++) if (middles.get(i).subtract(place).horizontalDistance() < sizes.get(i)) return true;
+        return false;
+    }
+
+    /** Whether there is ground to run on that way, without a drop or a wall. */
+    private boolean canRun(Vec3 way) {
+        double height = brain.bot.getY();
+        for (int far = 1; far <= 4; far++) {
+            Vec3 there = brain.bot.position().add(way.scale(far));
+            int next = ground(BlockPos.containing(there)).getY();
+            if (next - height > 1.3 || height - next > 3 || there.horizontalDistance() < 4.5) return false;
+            height = next;
+        }
         return true;
     }
 

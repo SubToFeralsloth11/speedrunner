@@ -70,7 +70,7 @@ final class Crystals {
             target = null;
         }
         if (target != null && (thrown.getOrDefault(target.getUUID(), 0) >= most(target) || ++spent > (isCaged(target) ? GIVE_UP * 3 : GIVE_UP))) {
-            thrown.put(target.getUUID(), MOST_THROWS);
+            thrown.put(target.getUUID(), MOST_THROWS_CAGED);
             brain.note("  gives up on a crystal");
             target = null;
         }
@@ -81,13 +81,13 @@ final class Crystals {
             stand = place();
         }
         if (stand == null) {
-            thrown.put(target.getUUID(), MOST_THROWS);
+            thrown.put(target.getUUID(), MOST_THROWS_CAGED);
             target = null;
             return true;
         }
         if (!brain.bot.blockPosition().closerThan(stand, 1.8) || !brain.bot.onGround()) {
             if (brain.walker.go(new Goals.Near(stand, 1.2), true, brain.memory()) == Walker.Result.BLOCKED) {
-                thrown.put(target.getUUID(), MOST_THROWS);
+                thrown.put(target.getUUID(), MOST_THROWS_CAGED);
                 target = null;
             }
             return true;
