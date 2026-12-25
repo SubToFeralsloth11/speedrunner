@@ -23,7 +23,9 @@ final class PortalSite {
             {1, 0, 1, 1}, {0, 1, 1, 1}, {2, 0, 2, 1}, {3, 1, 2, 1},
             {0, 2, 1, 3}, {0, 3, 1, 3}, {3, 2, 2, 3}, {3, 3, 2, 3},
             {1, 4, 0, 4}, {2, 4, 3, 4}};
-    private static final int MARGIN = 2, MOST_HOLES = 3, SEARCH = 10, SEARCH_HEIGHT = 3, HOLE_COST = 3;
+    private static final int MARGIN = 2, MOST_HOLES = 3, SEARCH = 10, SEARCH_HEIGHT = 3;
+    /** In seconds: a block further from the lava, there and back for every bucket, a block to dig away, and a hole to close. */
+    private static final double FURTHER = 4.5, DIG = 0.5, HOLE = 1.5;
 
     record Cast(BlockPos block, BlockPos water) {}
 
@@ -76,26 +78,34 @@ final class PortalSite {
         return cell.relative(ahead);
     }
 
-    /** The best place to build it around the bot, or null when there is too little rock or something wet everywhere. */
+    /** The quickest place to build it around the bot, which stands at the lava, or null when there is too little rock or something wet everywhere. */
     static PortalSite choose(Memory memory, BlockPos around, LongPredicate skipped) {
         PortalSite best = null;
         double bestCost = Double.POSITIVE_INFINITY;
         for (BlockPos stand : BlockPos.withinManhattan(around, SEARCH, SEARCH_HEIGHT, SEARCH)) {
             // They come nearest first.
             int distance = stand.distManhattan(around);
-            if (distance >= bestCost) break;
+            if (distance * FURTHER >= bestCost) break;
             if (skipped.test(stand.asLong()) || Double.isNaN(Route.floor(memory, stand.getX(), stand.getY(), stand.getZ()))) continue;
             for (Direction ahead : Direction.Plane.HORIZONTAL) {
                 PortalSite site = new PortalSite(stand.immutable(), ahead);
                 int holes = site.holes(memory);
-                double cost = distance + holes * HOLE_COST;
-                if (holes <= MOST_HOLES && cost < bestCost) {
+                if (holes > MOST_HOLES) continue;
+                double cost = distance * FURTHER + holes * HOLE + site.digs(memory) * DIG;
+                if (cost < bestCost) {
                     best = site;
                     bestCost = cost;
                 }
             }
         }
         return best;
+    }
+
+    /** How much of the room is not open yet, as far as it knows. */
+    private int digs(Memory memory) {
+        int digs = 0;
+        for (BlockPos pos : room()) if (!isOpen(memory, pos)) digs++;
+        return digs;
     }
 
     private int holes(Memory memory) {
