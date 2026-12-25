@@ -1,5 +1,6 @@
 package dev.speedrunner.test;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
@@ -11,6 +12,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -18,15 +20,21 @@ import org.lwjgl.glfw.GLFW;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 /** Films the bot for the website. Only runs with -Pclips=[folder], and needs ffmpeg. */
 public class ClipRecorder implements FabricClientGameTest {
     private static final int WIDTH = 1280, HEIGHT = 720, FRAMES_PER_TICK = 3;
+    /** For whole runs: pictures per tick, seconds in each part of the film, and ticks after which he is really gone. */
+    private static final int RUN_FRAMES = 2, PART = 240, GONE = 120;
     private static final String SEED = "9035655260363054542";
 
     private interface Camera {
@@ -56,6 +64,7 @@ public class ClipRecorder implements FabricClientGameTest {
         if (only.isEmpty() || only.contains("clutches")) clutches();
         if (only.isEmpty() || only.contains("flat")) flat();
         if (only.isEmpty() || only.contains("portal")) portal();
+        if (only.contains("run")) for (int attempt = 1; attempt <= Integer.getInteger("speedrunner.attempts", 1); attempt++) if (run(attempt)) break;
     }
 
     private void trees() {
@@ -154,6 +163,82 @@ public class ClipRecorder implements FabricClientGameTest {
         }
     }
 
+    /** A whole run from the start, at normal speed and without help. Says whether he got to the Nether. */
+    private boolean run(int attempt) {
+        String seed = System.getProperty("speedrunner.seed");
+        try (TestSingleplayerContext created = natural(seed)) {
+            world = created;
+            server("difficulty normal");
+            server("gamemode spectator @a");
+            server("effect give @a night_vision infinite 0 true"); // only for the camera, he is not there yet
+            game.waitTicks(100);
+            server("execute as @a[name=!Speedrunner] at @s positioned over motion_blocking_no_leaves run tp @s ~ ~ ~");
+            game.runOnClient(mc -> {
+                mc.setCameraEntity(mc.player);
+                mc.options.renderDistance().set(10);
+                mc.options.fov().set(70);
+            });
+            if (!game.computeOnClient(mc -> mc.gui.hud.isHidden())) game.getInput().pressKey(GLFW.GLFW_KEY_F1);
+            server("time set 0");
+            server("execute as @a[name=!Speedrunner] at @s run speedrunner");
+            game.waitFor(mc -> bot(mc) != null, 1200);
+            return filmRun("run" + attempt, Integer.getInteger("speedrunner.most", 30000), follow(4.5, 1.9));
+        } catch (IOException | InterruptedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    /** The frames go straight to ffmpeg, because there are too many of them to keep, and it cuts the film in parts of four minutes. */
+    private boolean filmRun(String name, int most, Camera camera) throws IOException, InterruptedException {
+        Files.createDirectories(out);
+        Process ffmpeg = new ProcessBuilder("ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", WIDTH + "x" + HEIGHT, "-framerate", String.valueOf(20 * RUN_FRAMES), "-i", "-",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "27", "-maxrate", "2200k", "-bufsize", "4400k", "-pix_fmt", "yuv420p", "-force_key_frames", "expr:gte(t,n_forced*" + PART + ")",
+                "-f", "segment", "-segment_time", String.valueOf(PART), "-reset_timestamps", "1", "-segment_format_options", "movflags=+faststart", out.resolve(name + "-%d.mp4").toString())
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD).redirectError(ProcessBuilder.Redirect.INHERIT).start();
+        boolean nether = false;
+        int gone = 0;
+        frame = 0;
+        saved.set(0);
+        cameraDistance = 0;
+        cameraSpot = null;
+        game.runOnClient(mc -> cameraYaw = bot(mc).getYRot());
+        try (OutputStream pipe = ffmpeg.getOutputStream()) {
+            byte[] bytes = new byte[WIDTH * HEIGHT * 4];
+            Consumer<NativeImage> sink = image -> {
+                ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer().put(image.getPixelsABGR());
+                try {
+                    pipe.write(bytes);
+                } catch (IOException e) {
+                    throw new AssertionError(e);
+                }
+            };
+            for (int tick = 0; tick < most && gone < GONE; tick++) {
+                game.waitTick();
+                boolean there = game.computeOnClient(mc -> {
+                    AbstractClientPlayer bot = mc.level == null || mc.player == null ? null : bot(mc);
+                    if (bot != null && bot.isAlive()) camera.aim(mc, bot);
+                    else if (mc.player != null) mc.setCameraEntity(mc.player);
+                    // Through a portal there is a loading screen for a moment, which is no use to watch.
+                    if (mc.level != null && mc.player != null && (bot != null || gone(mc))) for (int part = 1; part <= RUN_FRAMES; part++) shoot(mc, (float) part / RUN_FRAMES, sink);
+                    return bot != null && bot.isAlive();
+                });
+                gone = there ? 0 : gone + 1;
+                // He may have gone through a portal.
+                if (gone > 0 && gone % 10 == 0) server("execute at Speedrunner run tp @a[name=!Speedrunner] ~ ~1 ~");
+                if (there && !nether && game.computeOnClient(mc -> mc.level.dimension() == Level.NETHER)) nether = true;
+                if (tick % 200 == 0) System.out.println("[film] " + name + " tick " + tick + " at " + frame / 20 / RUN_FRAMES + " seconds" + (nether ? " nether" : ""));
+            }
+            for (int wait = 0; saved.get() < frame && wait < 200; wait++) game.waitTick();
+        }
+        if (ffmpeg.waitFor() != 0) throw new AssertionError("ffmpeg failed for " + name);
+        System.out.println("[speedrunner-test] ok: filmed " + name + ", " + frame / 20 / RUN_FRAMES + " seconds, " + (nether ? "got to the Nether" : "did not get to the Nether"));
+        return nether;
+    }
+
+    private static boolean gone(Minecraft mc) {
+        return mc.gui.screen() == null;
+    }
+
     /** On the ground this far from the bot. */
     private void summon(String creature, int x, int z) {
         server("execute at Speedrunner positioned ~" + x + " ~ ~" + z + " positioned over motion_blocking_no_leaves run summon " + creature
@@ -161,8 +246,12 @@ public class ClipRecorder implements FabricClientGameTest {
     }
 
     private TestSingleplayerContext natural() {
+        return natural(SEED);
+    }
+
+    private TestSingleplayerContext natural(String seed) {
         return game.worldBuilder().setUseConsistentSettings(false).adjustSettings(ui -> {
-            ui.setSeed(SEED);
+            ui.setSeed(seed);
             ui.setAllowCommands(false); // the console still can
         }).create();
     }
@@ -259,6 +348,17 @@ public class ClipRecorder implements FabricClientGameTest {
 
     /** Renders one frame between two ticks. The game itself does not go on meanwhile, so the clip has the real speed. */
     private void shoot(Minecraft mc, float part, Path frames) {
+        Path file = frames.resolve(String.format("%05d.png", frame));
+        shoot(mc, part, image -> {
+            try {
+                image.writeToFile(file);
+            } catch (IOException e) {
+                throw new AssertionError(e);
+            }
+        });
+    }
+
+    private void shoot(Minecraft mc, float part, Consumer<NativeImage> sink) {
         DeltaTracker time = new DeltaTracker() {
             @Override
             public float getGameTimeDeltaTicks() {
@@ -283,12 +383,10 @@ public class ClipRecorder implements FabricClientGameTest {
         mc.gameRenderer.extract(time, true);
         mc.gameRenderer.render(time, true);
         RenderSystem.getDevice().createCommandEncoder().submit();
-        Path file = frames.resolve(String.format("%05d.png", frame++));
+        frame++;
         Screenshot.takeScreenshot(mc.gameRenderer.mainRenderTarget(), image -> {
             try (image) {
-                image.writeToFile(file);
-            } catch (IOException e) {
-                throw new AssertionError(e);
+                sink.accept(image);
             }
             saved.incrementAndGet();
         });

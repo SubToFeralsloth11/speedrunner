@@ -31,6 +31,9 @@ enum Want {
     RAW_GOLD(is(Items.RAW_GOLD)),
     GOLD(is(Items.GOLD_INGOT)),
     GOLDEN_BOOTS(is(Items.GOLDEN_BOOTS)),
+    HAY(is(Items.HAY_BLOCK)),
+    WHEAT(is(Items.WHEAT)),
+    BREAD(is(Items.BREAD)),
     COAL(stack -> stack.is(ItemTags.COALS)),
     BUCKET(is(Items.BUCKET)),
     WATER_BUCKET(is(Items.WATER_BUCKET)),
@@ -75,6 +78,9 @@ enum Want {
         RAW_GOLD.source = block -> block == Blocks.GOLD_ORE || block == Blocks.DEEPSLATE_GOLD_ORE;
         RAW_GOLD.tool = IRON_PICKAXE;
         GOLDEN_BOOTS.craft(1, "G G", "G G");
+        HAY.source = block -> block == Blocks.HAY_BLOCK;
+        WHEAT.craft(9, "H");
+        BREAD.craft(1, "WWW");
         COAL.source = block -> block == Blocks.COAL_ORE || block == Blocks.DEEPSLATE_COAL_ORE;
         COAL.tool = WOODEN_PICKAXE;
         BUCKET.craft(1, "I I", " I ");
@@ -109,6 +115,8 @@ enum Want {
             case 'I' -> IRON;
             case 'F' -> FLINT;
             case 'G' -> GOLD;
+            case 'H' -> HAY;
+            case 'W' -> WHEAT;
             default -> throw new IllegalArgumentException("ingredient " + letter);
         };
     }

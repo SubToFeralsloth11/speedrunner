@@ -42,7 +42,7 @@ import java.util.function.Consumer;
 final class Brain {
     /** The player looks 27 degrees down while running, 10 to 48 at the extremes. */
     private static final double RUN_PITCH = 27, RUN_PITCH_SPREAD = 11;
-    private static final int SKIP_TICKS = 2400;
+    private static final int SKIP_TICKS = 2400, SKIP_FAR_TICKS = 9600;
     private static final int SEEN_RECENTLY = 8;
     /** After an order it does not use up what it got right away. */
     private static final int REST_TICKS = 100;
@@ -777,6 +777,11 @@ final class Brain {
     /** Leaves this block alone for a while. */
     void skip(BlockPos pos) {
         skipped.put(pos.asLong(), bot.tickCount + SKIP_TICKS);
+    }
+
+    /** Leaves this block and what is right next to it alone for long. */
+    void skipAround(BlockPos middle) {
+        for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-3, -3, -3), middle.offset(3, 3, 3))) skipped.put(pos.asLong(), bot.tickCount + SKIP_FAR_TICKS);
     }
 
     boolean isSkipped(long pos) {

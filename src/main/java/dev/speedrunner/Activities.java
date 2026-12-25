@@ -73,7 +73,7 @@ final class Activities {
 
         @Override
         void failed() {
-            brain.skip(pos);
+            brain.skipAround(pos);
         }
 
         @Override

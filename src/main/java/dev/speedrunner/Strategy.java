@@ -21,7 +21,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 20, HUNGRY = 6;
+    private static final int FOOD_ENOUGH = 30, HUNGRY = 6, HAY_RANGE = 70;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
     private static final float HURT = 9;
     /** How long to spend on food altogether. */
@@ -63,11 +63,13 @@ final class Strategy {
         if (above && needsIron() && wood() < WOOD_ENOUGH) return obtain(Want.LOG, brain.count(Want.LOG) + 1);
 
         boolean starving = brain.foodPoints() == 0 && (brain.bot.getFoodData().getFoodLevel() <= 6 || brain.bot.getHealth() < HURT);
-        if ((above || starving) && brain.foodPoints() < FOOD_ENOUGH && foodSearch < FOOD_SEARCH_TICKS) {
+        // In the dark there is more after it than it is after.
+        boolean dark = brain.bot.level().getMaxLocalRawBrightness(brain.bot.blockPosition().above()) < 7 || isNight();
+        if ((above && !dark || starving) && brain.foodPoints() < FOOD_ENOUGH && foodSearch < FOOD_SEARCH_TICKS) {
             if (foodSince < 0) foodSince = brain.bot.tickCount;
             foodSearch += brain.bot.tickCount - foodSince;
             foodSince = brain.bot.tickCount;
-            Activity hunt = hunt(memory);
+            Activity bread = bread(memory), hunt = bread != null ? bread : hunt(memory);
             return hunt != null ? hunt : surface();
         }
         foodSince = -1;
@@ -99,6 +101,20 @@ final class Strategy {
         }
         brain.reach("early game done");
         return towardsNether();
+    }
+
+    private boolean isNight() {
+        long time = brain.bot.level().getOverworldClockTime() % 24000;
+        return time > 12500 && time < 23500;
+    }
+
+    /** Bales of hay in a village are by far the quickest food. Null when it knows of none close by. */
+    private Activity bread(Memory memory) {
+        if (brain.count(Want.HAY) == 0 && brain.count(Want.WHEAT) < 3) {
+            BlockPos at = brain.bot.blockPosition(), hay = memory.findLandmark(at, Want.HAY.source, brain::isSkipped);
+            return hay == null || hay.distManhattan(at) > HAY_RANGE ? null : new Activities.Mine(brain, hay);
+        }
+        return obtain(Want.BREAD, brain.count(Want.BREAD) + Math.min(3, brain.count(Want.HAY) * 3 + brain.count(Want.WHEAT) / 3));
     }
 
     /** With an axe, taking the table along is faster than finding wood for the next one. */
