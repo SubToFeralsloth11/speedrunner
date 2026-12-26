@@ -165,6 +165,7 @@ public final class BotPlayer extends ServerPlayer {
         setPose(Pose.STANDING);
         setDeltaMovement(Vec3.ZERO);
         teleport(findRespawnPositionAndUseSpawnBlock(true, TeleportTransition.DO_NOTHING));
+        connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket()); // until then nothing can hurt it, like when it joins
         brain.cameBack();
     }
 
