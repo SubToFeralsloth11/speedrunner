@@ -185,12 +185,12 @@ final class Pit extends Activity {
             if (brain.bot.hasLineOfSight(body) && (target == null || body.distanceTo(brain.bot) < target.distanceTo(brain.bot))) target = body;
         }
         int rods = 0;
-        for (var item : brain.bot.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, brain.bot.getBoundingBox().inflate(ROD_RANGE), item -> Want.BLAZE_ROD.matches.test(item.getItem()))) rods += item.getItem().getCount();
-        if (rods == 0) rodsSince = brain.bot.tickCount;
+        for (var item : brain.bot.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, brain.bot.getBoundingBox().inflate(ROD_RANGE), item -> Want.BLAZE_ROD.matches.test(item.getItem()) && brain.bot.hasLineOfSight(item))) rods += item.getItem().getCount();
+        if (rods > 0 && rodsSince == 0) rodsSince = brain.bot.tickCount;
         // It goes out for them when nothing is left that shoots at it, when that is all it needs, or before they are gone.
         boolean calm = target == null || target.distanceTo(brain.bot) > CALM;
         calmTicks = calm ? calmTicks + 1 : 0;
-        if (rods > 0 && (calmTicks > CALM_TICKS || brain.count(Want.BLAZE_ROD) + rods >= RODS || brain.bot.tickCount - rodsSince > RODS_LAST) && brain.bot.getHealth() >= FIT) {
+        if (rods > 0 && (calmTicks > CALM_TICKS || brain.count(Want.BLAZE_ROD) + rods >= RODS || rodsSince > 0 && brain.bot.tickCount - rodsSince > RODS_LAST) && brain.bot.getHealth() >= FIT) {
             brain.note("  goes out for " + rods + " rods");
             return State.DONE;
         }
