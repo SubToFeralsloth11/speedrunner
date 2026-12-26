@@ -6,6 +6,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -18,7 +19,7 @@ import java.util.List;
  * in through a gap one block high: from there it reaches their legs, and they never see its eyes, so they do not shoot.
  */
 final class Farm extends Activity {
-    private static final double REACH = Hands.HIT_REACH - 0.1;
+    private static final double REACH = Hands.HIT_REACH - 0.03;
     private static final int LINGER = 12;
 
     private final BlockPos spawner;
@@ -29,9 +30,24 @@ final class Farm extends Activity {
     private static final float FIT = 16;
     private final java.util.Set<java.util.UUID> known = new java.util.HashSet<>();
     private int alone, lastWave = -SAFE_TICKS;
-    private boolean out;
+    private boolean out, built;
+    private final java.util.Set<BlockPos> hard = new java.util.HashSet<>();
 
-    Farm(Brain brain, BlockPos spawner, Direction back) {
+    /** Null when this is not the usual platform, with walls on three sides and stairs on the fourth. */
+    static Farm around(Brain brain, BlockPos spawner) {
+        var level = brain.bot.level();
+        if (!level.getBlockState(spawner).is(Blocks.SPAWNER)) return null;
+        Direction front = null;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos wall = spawner.relative(side, 3);
+            if (level.getBlockState(wall).is(Blocks.NETHER_BRICKS)) continue;
+            if (front != null) return null;
+            front = side;
+        }
+        return front == null ? null : new Farm(brain, spawner, front.getOpposite());
+    }
+
+    private Farm(Brain brain, BlockPos spawner, Direction back) {
         super(brain);
         this.spawner = spawner;
         this.back = back;
@@ -43,16 +59,32 @@ final class Farm extends Activity {
         return spawner.relative(right, toTheRight).above(up).relative(back, behind);
     }
 
-    /** All the blocks that have to be there. */
-    List<BlockPos> plan() {
+    /** What it puts down while it stands in the room: the way in, the roof over their side, and what is close to that. */
+    private List<BlockPos> fromTheRoom() {
+        List<BlockPos> all = new ArrayList<>();
+        for (int side = -1; side <= 1; side++) for (int up = 0; up <= 1; up++) all.add(at(side, up, -3));
+        for (int behind = 2; behind >= 0; behind--) for (int side = 2; side >= 1; side--) all.add(at(side, 2, behind));
+        all.add(at(2, 1, -1));
+        for (int behind = -2; behind < 0; behind++) for (int side = 1; side >= 0; side--) all.add(at(side, 1, behind));
+        return all;
+    }
+
+    /** What it puts down from its hole: the low roof over its own side. */
+    private List<BlockPos> fromTheHole() {
         List<BlockPos> all = new ArrayList<>();
         // The way to the rods, under the roof.
         all.add(at(1, -1, 1));
         all.add(at(0, -1, 1));
-        for (int behind = 2; behind >= 0; behind--) for (int side = 1; side <= 2; side++) all.add(at(side, 2, behind));
-        for (int side = 1; side >= -1; side--) for (int up = 0; up <= 1; up++) all.add(at(side, up, -3));
-        for (int behind = -2; behind < 0; behind++) for (int side = 2; side >= 1; side--) all.add(at(side, 1, behind));
-        for (int behind = -2; behind <= 2; behind++) for (int side = -2; side <= 0; side++) all.add(at(side, 1, behind));
+        for (int side = -2; side <= -1; side++) for (int behind : new int[] {-2, -1, 0, 2, 1}) all.add(at(side, 1, behind));
+        all.add(at(0, 1, 0));
+        all.add(at(0, 1, 2));
+        all.add(at(0, 1, 1));
+        return all;
+    }
+
+    private List<BlockPos> plan() {
+        List<BlockPos> all = fromTheRoom();
+        all.addAll(fromTheHole());
         return all;
     }
 
@@ -79,12 +111,10 @@ final class Farm extends Activity {
     State tick() {
         var level = brain.bot.level();
         List<Blaze> inside = level.getEntitiesOfClass(Blaze.class, chamber(), LivingEntity::isAlive);
+        built = fromTheRoom().stream().allMatch(pos -> isFull(pos) || hard.contains(pos));
+        if (!built) return build();
         LivingEntity target = null;
         Vec3 spot = null;
-        if (ticks() % 100 == 0) { StringBuilder t = new StringBuilder("DEBUG in:");
-            for (Blaze b : level.getEntitiesOfClass(Blaze.class, new AABB(spawner).inflate(20))) t.append(String.format(" %.1f,%.1f,%.1f h%.0f%s%s", b.getX() - spawner.getX() - 0.5, b.getY() - spawner.getY(), b.getZ() - spawner.getZ() - 0.5, b.getHealth(), inside.contains(b) ? "" : " OUT", b.hasLineOfSight(brain.bot) ? " SEES" : ""));
-            for (ItemEntity b : level.getEntitiesOfClass(ItemEntity.class, new AABB(spawner).inflate(12))) t.append(String.format(" | %s %.1f,%.1f,%.1f", b.getItem(), b.getX() - spawner.getX() - 0.5, b.getY() - spawner.getY(), b.getZ() - spawner.getZ() - 0.5));
-            t.append(" bot " + brain.bot.position()+" missing "+missing()); brain.note(t.toString()); }
         for (Blaze blaze : inside) {
             Vec3 part = visiblePart(blaze);
             // The one that is hurt most goes first.
@@ -119,7 +149,9 @@ final class Farm extends Activity {
         brain.walker.legs.stepOff(press.lengthSqr() > 0 ? press.normalize() : Vec3.ZERO);
         for (BlockPos pos : plan()) {
             if (isFull(pos)) continue;
-            if (level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), body -> body != brain.bot && body.isAlive()).isEmpty()) return brain.hands.place(pos, Hands::isSpare, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+            if (hard.contains(pos) || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) continue;
+            if (!pos.closerToCenterThan(brain.bot.getEyePosition(), Hands.REACH + 0.5)) continue;
+            return put(pos);
         }
         if (spot != null) return hit(target, spot);
         var food = brain.bestFood();
@@ -130,6 +162,27 @@ final class Farm extends Activity {
         }
         brain.hands.select(Want::isWeapon);
         brain.hands.lookAt(Vec3.atCenterOf(at(1, 0, 1)), 3);
+        return State.BUSY;
+    }
+
+    private State build() {
+        // From here it sees the insides of all of it.
+        BlockPos middle = at(1, 0, 0);
+        if (!brain.bot.blockPosition().equals(middle)) return brain.walker.go(new Goals.At(middle), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+        brain.walker.legs.stay(Vec3.atBottomCenterOf(middle));
+        for (BlockPos pos : fromTheRoom()) {
+            if (isFull(pos) || hard.contains(pos) || !brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) continue;
+            return put(pos);
+        }
+        return State.BUSY;
+    }
+
+    private State put(BlockPos pos) {
+        if (brain.hands.spareBlocks() == 0) return State.FAILED;
+        if (brain.hands.place(pos, Hands::isSpare, brain.memory()) == Hands.Result.FAILED) {
+            hard.add(pos);
+            brain.note("  no way to put a block at " + pos.subtract(spawner).toShortString() + " from " + brain.bot.blockPosition().subtract(spawner).toShortString());
+        }
         return State.BUSY;
     }
 
@@ -153,11 +206,31 @@ final class Farm extends Activity {
         return State.BUSY;
     }
 
+    /** Down through the floor on their side, and along under it to its own. */
     private State goBack() {
-        boolean below = brain.bot.getY() < stand.getY() + 0.5 && brain.bot.blockPosition().closerThan(stand, 3);
-        if (!below) return brain.walker.go(new Goals.At(stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+        BlockPos entry = at(1, -1, 1), at = brain.bot.blockPosition();
+        boolean below = brain.bot.getY() < stand.getY() + 0.5 && at.closerThan(entry, 3);
+        if (!below) {
+            boolean inRoom = chamber().inflate(0.3).contains(brain.bot.position());
+            if (!inRoom) return brain.walker.go(new Goals.At(at(1, 0, 0)), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+            if (isFull(entry)) return digFrom(at(1, 0, 0), entry);
+            walk(Vec3.atBottomCenterOf(entry));
+            return State.BUSY;
+        }
+        if (isFull(at(0, -1, 1))) return digFrom(entry, at(0, -1, 1));
+        if (isFull(stand)) return digFrom(entry, stand);
         walk(Vec3.atBottomCenterOf(stand));
         return State.BUSY;
+    }
+
+    private State digFrom(BlockPos from, BlockPos pos) {
+        Vec3 here = Vec3.atBottomCenterOf(from);
+        if (here.subtract(brain.bot.position()).horizontalDistance() > 0.35) {
+            walk(here);
+            return State.BUSY;
+        }
+        brain.walker.legs.stay(brain.bot.position());
+        return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
     }
 
     /** There is floor everywhere in here, so it does not have to feel its way. */
@@ -170,7 +243,7 @@ final class Farm extends Activity {
     /** The closest part of it within reach that is not behind a block. */
     private Vec3 visiblePart(LivingEntity body) {
         Vec3 eye = brain.bot.getEyePosition(), best = null;
-        AABB box = body.getBoundingBox().deflate(0.06);
+        AABB box = body.getBoundingBox().deflate(0.02);
         for (int x = 0; x <= 2; x++) for (int y = 0; y <= 6; y++) for (int z = 0; z <= 2; z++) {
             Vec3 part = new Vec3(box.minX + box.getXsize() * x / 2, box.minY + box.getYsize() * y / 6, box.minZ + box.getZsize() * z / 2);
             double distance = part.distanceTo(eye);
@@ -180,12 +253,13 @@ final class Farm extends Activity {
         return best;
     }
 
+    /** While it builds it still defends itself like anywhere else. */
     boolean holds() {
-        return brain.bot.blockPosition().closerThan(stand, 5);
+        return built && brain.bot.blockPosition().closerThan(stand, 5);
     }
 
     @Override
     public String toString() {
-        return "fight blazes in their cage";
+        return built ? "fight blazes in their cage" : "build a cage for blazes";
     }
 }

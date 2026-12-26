@@ -452,9 +452,10 @@ final class Strategy {
         if (brain.bot.level().dimension() != Level.NETHER) return towardsNether();
         if (!hasTool(Want.STONE_PICKAXE)) return obtain(Want.STONE_PICKAXE, 1);
         BlockPos known = brain.place(Landmarks.SPAWNER);
-        if (known != null && known.closerThan(brain.bot.blockPosition(), 9)) {
-            Farm farm = new Farm(brain, known, net.minecraft.core.Direction.SOUTH);
-            if (farm.missing() < 6) return farm;
+        BlockPos cage = known != null ? known : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
+        if (cage != null && cage.closerThan(brain.bot.blockPosition(), 9)) {
+            Farm farm = Farm.around(brain, cage);
+            if (farm != null && brain.hands.spareBlocks() >= farm.missing() + 2) return farm;
         }
         // First the place to heal in, right where it fights.
         BlockPos near = memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);

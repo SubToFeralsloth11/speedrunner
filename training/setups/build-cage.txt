@@ -1,0 +1,12 @@
+give Speedrunner stone_pickaxe
+give Speedrunner stone_pickaxe 2
+give Speedrunner oak_planks 12
+give Speedrunner stone_axe
+give Speedrunner cobblestone 128
+give Speedrunner cooked_beef 8
+give Speedrunner bread 4
+give Speedrunner shield
+item replace entity Speedrunner armor.chest with iron_chestplate
+item replace entity Speedrunner armor.legs with iron_leggings
+execute in minecraft:the_nether run forceload add 0 50 30 90
+execute in minecraft:the_nether run tp Speedrunner 15.5 73 67.5
