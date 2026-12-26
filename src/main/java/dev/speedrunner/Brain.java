@@ -117,6 +117,10 @@ final class Brain {
     private final Deque<Lost> lost = new ArrayDeque<>();
     private BlockPos goal;
     private int failures;
+    private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap failedAt = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
+    private static final int STUCK_RANGE = 12, STUCK_TICKS = 4800, STUCK_FAILURES = 6, LEAVE_BLOCKS = 40;
+    private BlockPos stuckAt;
+    private int stuckSince, stuckFailures;
     private boolean hadPickaxe;
     private int surfaceHeight = 64;
     /** Where it poured out water to land in. */
@@ -506,7 +510,7 @@ final class Brain {
         if (activity == null) {
             activity = goal != null ? new Activities.Go(this, new Goals.At(goal), true, Integer.MAX_VALUE) : needsFood() ? new Activities.Eat(this)
                     : needsRest() ? new Activities.Rest(this)
-                    : failures > 0 && failures % 4 == 0 ? strategy.elsewhere() : nextStep();
+                    : isStuckHere() ? leave() : failures > 0 && failures % 4 == 0 ? strategy.elsewhere() : nextStep();
             if (activity == null) return;
             note(activity.toString());
         }
@@ -526,6 +530,12 @@ final class Brain {
             note("  could not " + activity);
             activity.failed();
             failures++;
+            if (stuckAt == null || !stuckAt.closerThan(bot.blockPosition(), STUCK_RANGE)) {
+                stuckAt = bot.blockPosition();
+                stuckSince = bot.tickCount;
+                stuckFailures = 0;
+            }
+            stuckFailures++;
             if (failures % 4 == 0) { // nothing works from here
                 walker.forgetObstacles();
                 lookAround();
@@ -1087,6 +1097,20 @@ final class Brain {
         return bestFood() != null && (food <= 13 || food < 18 && bot.getHealth() < 17);
     }
 
+    /** Again and again things do not work out around here, even when something small like eating does in between. */
+    private boolean isStuckHere() {
+        return stuckFailures >= STUCK_FAILURES && bot.tickCount - stuckSince > STUCK_TICKS && stuckAt.closerThan(bot.blockPosition(), STUCK_RANGE)
+                && bot.level().dimension() == Level.OVERWORLD;
+    }
+
+    private Activity leave() {
+        note("  stuck here for " + (bot.tickCount - stuckSince) / 1200 + " minutes, leaves");
+        stuckAt = null;
+        stuckFailures = 0;
+        walker.forgetObstacles();
+        return new Activities.Go(this, new Goals.Away(bot.position(), LEAVE_BLOCKS), true, STUCK_TICKS);
+    }
+
     /** How many things in a row did not work out. */
     int failures() {
         return failures;
@@ -1103,6 +1127,11 @@ final class Brain {
 
     /** Leaves this block alone for a while. */
     void skip(BlockPos pos) {
+        if (failedAt.addTo(pos.asLong(), 1) > 0) {
+            failedAt.remove(pos.asLong());
+            skipAround(pos); // it was no better the second time
+            return;
+        }
         skipped.put(pos.asLong(), bot.tickCount + SKIP_TICKS);
     }
 
