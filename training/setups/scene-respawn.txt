@@ -1,0 +1,14 @@
+# staged
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 225 210 275 250
+give Speedrunner iron_pickaxe
+give Speedrunner stone_axe
+give Speedrunner shield
+give Speedrunner blaze_rod 3
+give Speedrunner cooked_beef 8
+give Speedrunner cobblestone 40
+item replace entity Speedrunner armor.chest with iron_chestplate
+execute at Speedrunner run tp Speedrunner ~26 ~ ~6
+execute at Speedrunner run spreadplayers ~ ~ 0 1 false Speedrunner
+execute as Speedrunner at @s run tp Speedrunner ~ ~ ~ 90 10
+after 40 damage Speedrunner 100 minecraft:generic

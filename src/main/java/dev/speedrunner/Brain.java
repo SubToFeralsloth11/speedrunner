@@ -113,7 +113,7 @@ final class Brain {
     private int clutches;
     private LivingEntity foe;
     private String death;
-    private int deaths;
+    private int deaths, failedTrips;
     private final Deque<Lost> lost = new ArrayDeque<>();
     private BlockPos goal;
     private int failures;
@@ -194,6 +194,7 @@ final class Brain {
         boolean carried = bot.getInventory().getNonEquipmentItems().stream().anyMatch(Want::isWorthPickingUp);
         // Lava leaves nothing to go back for.
         if (carried && !bot.isInLava() && bot.level().dimension() != Level.END) lost.add(new Lost(bot.level().dimension(), bot.blockPosition()));
+        if (!carried && !lost.isEmpty()) failedTrips++;
         if (order != null && !bot.comesBack()) order.died();
     }
 
@@ -218,8 +219,14 @@ final class Brain {
         return lost.isEmpty() ? null : lost.getLast();
     }
 
+    /** How often it died empty-handed on the way to its things. */
+    int failedTrips() {
+        return failedTrips;
+    }
+
     void forgetLost() {
         lost.removeLast();
+        failedTrips = 0;
     }
 
     /** With empty hands it does not fight and does not go home to heal. It only wants its things. */

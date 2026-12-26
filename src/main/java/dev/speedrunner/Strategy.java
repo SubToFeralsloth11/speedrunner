@@ -50,7 +50,7 @@ final class Strategy {
 
     private static final int BOAT_PLANKS = 5;
 
-    private static final int MOST_FETCHES = 60;
+    private static final int MOST_FETCHES = 60, MOST_BARE_TRIPS = 2, OWN_PORTAL_RANGE = 700;
     private Brain.Lost fetching;
     private int fetches;
     private int suppliesSince = -1;
@@ -64,6 +64,8 @@ final class Strategy {
     Activity fetchLost() {
         Brain.Lost lost = brain.lost();
         if (lost == null) return null;
+        // Empty-handed did not work, so it makes a new axe, a shield and some food first.
+        if (brain.failedTrips() >= MOST_BARE_TRIPS && (brain.count(Want::isWeapon) == 0 || brain.count(Want.SHIELD) == 0 || brain.foodPoints() == 0) && brain.bot.level().dimension() == Level.OVERWORLD) return null;
         BlockPos at = brain.bot.blockPosition();
         boolean same = brain.bot.level().dimension() == lost.dimension();
         if (lost != fetching) {
@@ -103,7 +105,8 @@ final class Strategy {
         if (brain.bot.level().dimension() == Level.END) return new DragonFight(brain);
         if (hasAllForEyes()) return towardsEnd();
         // Empty-handed after a death it makes new tools first.
-        if (brain.portal() != null && !isBare()) return towardsNether();
+        boolean rearming = brain.lost() != null && brain.failedTrips() >= MOST_BARE_TRIPS;
+        if (brain.portal() != null && !isBare() && !rearming) return towardsNether();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
 
@@ -286,8 +289,10 @@ final class Strategy {
             if (food != null) return food;
         }
         PortalSite site = brain.portal();
+        // From its spawn point it is a long way, but still much quicker than building another one.
+        if (site != null && brain.deaths() > 0 && !level.isLoaded(site.stand)) site = null;
         BlockPos lit = site != null ? null : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.NETHER_PORTAL, brain::isSkipped);
-        if (lit != null && lit.closerThan(brain.bot.blockPosition(), VILLAGE_RANGE)) {
+        if (lit != null && lit.closerThan(brain.bot.blockPosition(), brain.deaths() > 0 ? OWN_PORTAL_RANGE : VILLAGE_RANGE)) {
             // One that somebody else built is just as good.
             Activity ready = getReady();
             return ready != null ? ready : new Stronghold.GoBack(brain, lit);
@@ -376,6 +381,7 @@ final class Strategy {
     Activity towardsRods(int count) {
         if (brain.count(Want.BLAZE_ROD) >= count) return null;
         Memory memory = brain.memory();
+        if (brain.bot.level().dimension() == Level.OVERWORLD && (isBare() || brain.lost() != null && brain.failedTrips() >= MOST_BARE_TRIPS)) return next();
         if (isBare()) return next();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
