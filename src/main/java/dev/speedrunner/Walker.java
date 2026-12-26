@@ -240,7 +240,9 @@ final class Walker implements Route.Tools {
             legs.hold(previous.pos());
             Vec3 off = bot.position().subtract(previous.pos());
             hands.lookAt(Vec3.atCenterOf(floor.below()).add(0, 0.5, 0), 2);
-            if (off.horizontalDistance() < 0.3) legs.jump();
+            // On the run, if it comes down on the block it puts there.
+            Vec3 drift = off.add(bot.getDeltaMovement().multiply(4, 0, 4));
+            if (off.horizontalDistance() < 0.3 || off.horizontalDistance() < 0.5 && drift.horizontalDistance() < 0.6) legs.jump();
             if (++settling > SETTLE_TICKS) { // something is above that it does not know about
                 settling = 0;
                 check(Hands.Result.FAILED, next);

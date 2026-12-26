@@ -1,0 +1,14 @@
+# staged
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 410 -670 500 -610
+fill 424 118 -652 480 120 -628 grass_block
+fill 424 121 -652 480 150 -628 air
+fill 440 121 -652 480 122 -628 stone
+fill 446 123 -652 480 124 -628 stone
+fill 452 125 -652 480 126 -628 stone
+fill 458 127 -652 480 130 -628 stone
+fill 461 131 -640 461 141 -640 oak_log
+fill 458 142 -643 464 144 -637 oak_leaves[persistent=true] keep
+give Speedrunner cobblestone 64
+give Speedrunner stone_axe
+tp Speedrunner 433.5 121 -639.5 -90 -15
