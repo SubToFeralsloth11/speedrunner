@@ -345,12 +345,21 @@ final class Route {
             for (int y = from.y; y >= from.y - 1; y--) {
                 double floor = floor(memory, x, y, z);
                 if (Double.isNaN(floor) || memory.kind(x, y, z) == Cells.WATER) continue;
-                if (far == 4 && y == from.y - 1) break; // it flies over that
+                if (far == 4 && (y == from.y - 1 || !hasRunUp(from, dx, dz))) break;
                 double cost = RUN * far + (far == 4 ? LONG_GAP : GAP) + (deep(from.x + dx, from.y, from.z + dz) ? memory.perilous() ? DEADLY_GAP : DEEP_GAP : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
                 add(new Step(x, y, z, floor, Move.GAP, false, false), costs[node] + cost, node);
                 return;
             }
         }
+    }
+
+    /** Two more blocks in a line behind it to get up to speed. */
+    private boolean hasRunUp(Step from, int dx, int dz) {
+        for (int back = 1; back <= 2; back++) {
+            int x = from.x - dx * back, z = from.z - dz * back;
+            if (memory.kind(x, from.y - 1, z) != Cells.SOLID || !passable(x, from.y, z) || blocked(x, from.y + 2, z)) return false;
+        }
+        return true;
     }
 
     /** Falling in here would hurt, or it cannot be ruled out. */
