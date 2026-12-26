@@ -1,6 +1,8 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.NetherPortalBlock;
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -123,6 +125,7 @@ final class Stronghold {
 
         private final BlockPos portal;
         private int waited, outUntil;
+        private boolean otherSide;
 
         GoBack(Brain brain, BlockPos portal) {
             super(brain);
@@ -148,14 +151,32 @@ final class Stronghold {
                 brain.walker.legs.stay(Vec3.atBottomCenterOf(brain.bot.blockPosition()));
                 return State.BUSY;
             }
-            // The last step it has to take by itself: no route leads into a portal.
-            Vec3 way = Vec3.atBottomCenterOf(portal).subtract(brain.bot.position());
-            if (way.horizontalDistance() < 2.3 && Math.abs(way.y) < 1.3) {
-                brain.hands.lookAt(Vec3.atCenterOf(portal), 5);
-                brain.walker.legs.push(way.multiply(1, 0, 1).normalize(), false, way.y > 0.5);
+            BlockPos here = brain.bot.blockPosition();
+            if (!portal.closerThan(here, 14)) return go(new Goals.Near(portal, 8));
+            var level = brain.bot.level();
+            BlockPos bottom = portal;
+            while (level.getBlockState(bottom.below()).is(Blocks.NETHER_PORTAL)) bottom = bottom.below();
+            if (!level.getBlockState(bottom).is(Blocks.NETHER_PORTAL)) return State.FAILED;
+            // From the front, because close to it may also be behind a wall.
+            Direction out = level.getBlockState(bottom).getValue(NetherPortalBlock.AXIS) == Direction.Axis.X ? Direction.SOUTH : Direction.EAST;
+            BlockPos one = bottom.relative(out), other = bottom.relative(out.getOpposite());
+            BlockPos front = one.distSqr(here) <= other.distSqr(here) != otherSide ? one : other;
+            Vec3 way = Vec3.atBottomCenterOf(bottom).subtract(brain.bot.position());
+            if (way.horizontalDistance() < 1.6 && Math.abs(way.y) < 1.3 && (here.equals(front) || here.equals(front.above()) || here.equals(front.below()))) {
+                // The last step it has to take by itself: no route leads into a portal.
+                brain.hands.lookAt(Vec3.atCenterOf(bottom), 5);
+                brain.walker.legs.stepOff(way.multiply(1, 0, 1).normalize());
+                if (way.y > 0.5) brain.walker.legs.alsoJump();
                 return State.BUSY;
             }
-            return brain.walker.go(new Goals.Near(portal, 2), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+            State state = go(new Goals.At(front));
+            if (state != State.FAILED || otherSide) return state;
+            otherSide = true;
+            return State.BUSY;
+        }
+
+        private State go(Route.Goal goal) {
+            return brain.walker.go(goal, true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
         }
 
         @Override
