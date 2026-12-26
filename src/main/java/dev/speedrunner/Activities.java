@@ -945,7 +945,7 @@ final class Activities {
 
     /** Shares the ore out over a few furnaces, and collects it when it is done. */
     static final class Smelt extends Workshop {
-        private static final int ITEM_TICKS = 200, MOST_FURNACES = 5;
+        private static final int ITEM_TICKS = 200, MOST_FURNACES = 3;
 
         private final Predicate<ItemStack> raw;
         private final int count;
