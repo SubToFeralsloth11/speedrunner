@@ -192,7 +192,8 @@ final class Brain {
         deaths++;
         // Nothing was in its pockets when it dies on the way to its things.
         boolean carried = bot.getInventory().getNonEquipmentItems().stream().anyMatch(Want::isWorthPickingUp);
-        if (carried && bot.level().dimension() != Level.END) lost.add(new Lost(bot.level().dimension(), bot.blockPosition()));
+        // Lava leaves nothing to go back for.
+        if (carried && !bot.isInLava() && bot.level().dimension() != Level.END) lost.add(new Lost(bot.level().dimension(), bot.blockPosition()));
         if (order != null && !bot.comesBack()) order.died();
     }
 
