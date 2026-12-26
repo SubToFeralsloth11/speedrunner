@@ -1,0 +1,15 @@
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 225 210 275 250
+execute in minecraft:overworld run fill 236 118 216 248 128 230 stone
+execute in minecraft:overworld run fill 240 120 220 243 124 220 obsidian
+execute in minecraft:overworld run fill 241 121 221 242 123 222 air
+execute in minecraft:overworld run fill 241 124 221 242 124 222 glowstone
+execute in minecraft:overworld run fill 241 121 220 242 123 220 nether_portal[axis=x]
+give Speedrunner iron_pickaxe
+give Speedrunner stone_axe
+give Speedrunner shield
+give Speedrunner cooked_beef 8
+give Speedrunner cobblestone 40
+give Speedrunner flint_and_steel
+give Speedrunner red_bed
+tp Speedrunner 241.5 121 222.5 180 0

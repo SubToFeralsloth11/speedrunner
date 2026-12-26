@@ -64,8 +64,16 @@ final class SetSpawn extends Activity {
                 if (!level.getFluidState(pos.relative(side)).isEmpty() || level.getBlockState(pos.relative(side)).is(Blocks.NETHER_PORTAL)) return Integer.MAX_VALUE;
             }
             if (!state.canBeReplaced()) digs++;
+            BlockPos above = pos.above();
+            if (!level.getFluidState(above.above()).isEmpty() || level.getBlockState(above).is(Blocks.OBSIDIAN)) return Integer.MAX_VALUE;
+            if (isShut(above)) digs++;
         }
         return digs;
+    }
+
+    /** The game refuses a bed with a solid block over it. */
+    private boolean isShut(BlockPos above) {
+        return brain.bot.level().getBlockState(above).isSuffocating(brain.bot.level(), above);
     }
 
     @Override
@@ -85,6 +93,9 @@ final class SetSpawn extends Activity {
             return brain.walker.go(new Goals.At(stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
         }
         brain.walker.legs.stay(Vec3.atBottomCenterOf(stand));
+        for (BlockPos pos : new BlockPos[] {foot.above(), head.above()}) {
+            if (isShut(pos)) return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+        }
         if (level.getBlockState(foot).is(BlockTags.BEDS)) return brain.hands.interact(foot) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         for (BlockPos pos : new BlockPos[] {foot, head}) {
             if (!level.getBlockState(pos).canBeReplaced()) return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
