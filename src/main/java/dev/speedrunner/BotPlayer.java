@@ -168,6 +168,9 @@ public final class BotPlayer extends ServerPlayer {
         teleport(findRespawnPositionAndUseSpawnBlock(true, TeleportTransition.DO_NOTHING));
         ((RespawnAccessor) connection).speedrunner$setWaitingForRespawn(false);
         connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket()); // until then nothing can hurt it, like when it joins
+        // Players nearby still see it lying there dead, until it shows up for them as somebody new.
+        level().getChunkSource().removeEntity(this);
+        level().getChunkSource().addEntity(this);
         brain.cameBack();
     }
 
