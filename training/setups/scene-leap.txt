@@ -1,9 +1,20 @@
 # staged
 gamerule spawn_mobs false
-execute in minecraft:overworld run forceload add 410 -670 500 -610
-fill 430 150 -641 438 150 -639 stone
-fill 442 150 -641 448 150 -639 stone
-fill 452 150 -641 458 150 -639 stone
-fill 457 151 -640 457 154 -640 oak_log
+execute in minecraft:the_nether run forceload add 405 -675 485 -605
+execute in minecraft:the_nether run fill 412 74 -668 477 81 -612 air
+execute in minecraft:the_nether run fill 412 82 -668 477 89 -612 air
+execute in minecraft:the_nether run fill 412 90 -668 477 97 -612 air
+execute in minecraft:the_nether run fill 412 98 -668 477 105 -612 air
+execute in minecraft:the_nether run fill 424 70 -654 462 73 -626 bedrock
+execute in minecraft:the_nether run fill 424 74 -654 462 75 -626 lava
+execute in minecraft:the_nether run fill 424 74 -646 438 80 -633 netherrack
+execute in minecraft:the_nether run fill 442 74 -641 448 80 -639 netherrack
+execute in minecraft:the_nether run fill 452 74 -646 462 80 -633 netherrack
+execute in minecraft:the_nether run fill 457 81 -640 457 84 -640 crimson_stem
+execute in minecraft:the_nether run fill 455 85 -642 459 87 -638 nether_wart_block keep
 give Speedrunner stone_axe
-tp Speedrunner 431.5 151 -639.5 -90 5
+give Speedrunner shield
+item replace entity Speedrunner armor.chest with iron_chestplate
+item replace entity Speedrunner armor.legs with iron_leggings
+effect clear @a[name=!Speedrunner] night_vision
+execute in minecraft:the_nether run tp Speedrunner 431.5 81 -639.5 -90 10

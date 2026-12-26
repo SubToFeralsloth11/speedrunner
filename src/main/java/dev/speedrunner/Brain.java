@@ -72,6 +72,8 @@ final class Brain {
     /** Below the first it goes home through the portal, when that is close enough, and above the last it changes its mind. */
     private static final float GO_HOME = 16, READY_AGAIN = 19;
     private static final double CLOSE_BLAZE = 2.5;
+    private static final int PEARL_COSTS = 6, PEARL_SPARES = 4, PEARL_FLIES = 40;
+    private int pearlThrown = -PEARL_FLIES;
     private static final int HOME_RANGE = 70, BACK_TO_PIT = 12, INTO_PIT = 14;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
@@ -695,8 +697,12 @@ final class Brain {
             bot.stopRiding();
             return true;
         }
-        if (bot.onGround() || bot.isInWater() || bot.getDeltaMovement().y > -0.5) return false;
-        if (count(Want.WATER_BUCKET) == 0 || bot.level().dimension() == Level.NETHER) return count(stack -> stack.is(ItemTags.BOATS)) > 0 || clutchBoat() != null ? catchInBoat() : false;
+        if (bot.onGround() || bot.isInWater() || bot.getDeltaMovement().y > -0.25) return false;
+        boolean water = count(Want.WATER_BUCKET) > 0 && bot.level().dimension() != Level.NETHER, boats = count(stack -> stack.is(ItemTags.BOATS)) > 0 || clutchBoat() != null;
+        // A pearl has to win the race to the ground, so that starts right away.
+        if (!water && !boats) return catchWithPearl();
+        if (bot.getDeltaMovement().y > -0.5) return false;
+        if (!water) return catchInBoat();
         Vec3 feet = bot.position();
         BlockHitResult ground = bot.level().clip(new ClipContext(feet, feet.add(0, -24, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, bot));
         double left = feet.y - ground.getLocation().y;
@@ -719,6 +725,25 @@ final class Brain {
                 note(String.format("clutch after falling %.0f blocks", fell));
             }
         }
+        return true;
+    }
+
+    /** The last resort: a pearl that lands before it does ends the fall for two and a half hearts. */
+    private boolean catchWithPearl() {
+        if (count(Want.ENDER_PEARL) == 0 || bot.getHealth() <= PEARL_COSTS) return false;
+        Vec3 feet = bot.position();
+        BlockHitResult ground = bot.level().clip(new ClipContext(feet, feet.add(0, -48, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, bot));
+        if (ground.getType() == HitResult.Type.MISS || !bot.level().getFluidState(ground.getBlockPos()).isEmpty()) return false;
+        double fall = bot.fallDistance + feet.y - ground.getLocation().y;
+        if (fall - Route.SAFE_DROP < bot.getHealth() - PEARL_SPARES) return false; // it survives this without
+        if (pearlThrown > bot.tickCount - PEARL_FLIES) return true;
+        hands.steady(bot.getYRot(), 90);
+        hands.select(Want.ENDER_PEARL.matches);
+        if (bot.getXRot() < 70 || !Want.ENDER_PEARL.matches.test(bot.getMainHandItem())) return true;
+        pearlThrown = bot.tickCount;
+        clutches++;
+        note(String.format("pearl clutch after falling %.0f blocks", bot.fallDistance));
+        hands.use();
         return true;
     }
 

@@ -102,6 +102,11 @@ final class Fighter {
         } else if (!inReach) {
             waiting = 0;
         }
+        if (target instanceof Creeper && charge > READY - 0.25) {
+            // Running into the blow throws it much farther back.
+            legs.push(way, true, false);
+            return true;
+        }
         boolean shooter = Brain.isShooter(target.getType());
         boolean charging = ticksLeft > JUMP_LEAD + 3;
         if (charging && !shooter && distance < 4.5 && hands.block()) {

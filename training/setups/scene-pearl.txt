@@ -1,0 +1,14 @@
+# staged
+gamerule spawn_mobs false
+execute in minecraft:the_nether run forceload add 415 -665 475 -615
+execute in minecraft:the_nether run fill 430 80 -652 458 110 -628 air
+execute in minecraft:the_nether run fill 430 78 -652 458 80 -628 netherrack
+execute in minecraft:the_nether run fill 436 104 -646 450 104 -633 netherrack
+give Speedrunner iron_pickaxe
+give Speedrunner stone_axe
+give Speedrunner shield
+item replace entity Speedrunner armor.chest with iron_chestplate
+item replace entity Speedrunner armor.legs with iron_leggings
+give Speedrunner ender_pearl 2
+execute in minecraft:the_nether run tp Speedrunner 443.5 105 -639.5 -90 10
+after 45 execute in minecraft:the_nether run fill 436 104 -646 450 104 -633 air destroy
