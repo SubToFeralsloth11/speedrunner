@@ -10,6 +10,5 @@ give Speedrunner shield
 item replace entity Speedrunner armor.chest with iron_chestplate
 item replace entity Speedrunner armor.legs with iron_leggings
 give Speedrunner oak_boat
-effect clear @a[name=!Speedrunner] night_vision
 execute in minecraft:the_nether run tp Speedrunner 443.5 105 -639.5 -90 10
 after 45 execute in minecraft:the_nether run fill 436 104 -646 450 104 -633 air destroy

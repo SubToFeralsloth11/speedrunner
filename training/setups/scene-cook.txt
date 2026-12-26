@@ -1,8 +1,19 @@
 # staged
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 410 -670 500 -610
+fill 424 118 -654 462 120 -626 grass_block
+fill 424 121 -654 462 135 -626 air
+fill 428 124 -652 432 126 -648 oak_leaves[persistent=true]
+fill 430 121 -650 430 125 -650 mangrove_roots
+fill 453 124 -632 457 126 -628 oak_leaves[persistent=true]
+fill 455 121 -630 455 125 -630 mangrove_roots
+fill 454 124 -651 458 126 -647 oak_leaves[persistent=true]
+fill 456 121 -649 456 125 -649 mangrove_roots
+fill 427 124 -633 431 126 -629 oak_leaves[persistent=true]
+fill 429 121 -631 429 125 -631 mangrove_roots
 give Speedrunner flint_and_steel
 give Speedrunner stone_axe
 give Speedrunner bucket
-execute at Speedrunner run spreadplayers ~ ~ 0 1 false Speedrunner
-execute at Speedrunner run summon cow ~5 ~1 ~3
-execute at Speedrunner run summon pig ~-4 ~1 ~5
-execute as Speedrunner at @s run tp Speedrunner ~ ~ ~ 0 10
+tp Speedrunner 438.5 121 -639.5 -90 5
+after 2 summon cow 447 121 -638
+after 2 summon pig 445 121 -645
