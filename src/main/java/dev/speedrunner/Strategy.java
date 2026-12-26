@@ -48,7 +48,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 50;
 
     private static final int MOST_FETCHES = 60, MOST_BARE_TRIPS = 2, OWN_PORTAL_RANGE = 700;
     private Brain.Lost fetching;
@@ -145,6 +145,8 @@ final class Strategy {
         if (brain.count(Want.COBBLE) < COBBLE_ENOUGH && needsIron()) return obtain(Want.COBBLE, COBBLE_ENOUGH);
 
         if (above && needsIron() && !isNight()) {
+            Activity bed = takeBed(memory);
+            if (bed != null) return bed;
             Activity village = village(memory);
             if (village != null) return village;
         }
@@ -342,6 +344,22 @@ final class Strategy {
         return lava == null ? lookForLava(at) : new Activities.Fill(brain, lava, Want.LAVA_BUCKET);
     }
 
+    /** With a bed next to its portal it does not have to walk back there from the world spawn each time it dies. */
+    private Activity bedByThePortal() {
+        BlockPos at = brain.bot.blockPosition();
+        if (brain.count(Want.BED) == 0 || brain.reached("no room for a bed") || SetSpawn.isSetNear(brain.bot, at, 24) || !brain.bot.onGround()) return null;
+        BlockPos portal = brain.memory().findLandmark(at, block -> block == Blocks.NETHER_PORTAL, brain::isSkipped);
+        if (portal == null && brain.portal() != null) portal = brain.portal().stand;
+        return portal != null && portal.closerThan(at, 8) ? SetSpawn.here(brain) : null;
+    }
+
+    /** One bed for that, when it comes past a village. */
+    private Activity takeBed(Memory memory) {
+        if (brain.count(Want.BED) > 0 || brain.bot.getRespawnConfig() != null || brain.reached("early game done")) return null;
+        BlockPos at = brain.bot.blockPosition(), bed = memory.findLandmark(at, block -> block.defaultBlockState().is(BlockTags.BEDS), brain::isSkipped);
+        return bed != null && bed.closerThan(at, BED_RANGE) ? new Activities.Mine(brain, bed) : null;
+    }
+
     /** A boat catches a fall in the Nether, where water does not work. Only from planks it has left over, or null. */
     private Activity spareBoat() {
         if (brain.count(Want.BOAT) > 0 || brain.reached("spare boat") || !hasPlace(Want.TABLE) && brain.count(Want.TABLE) == 0) return null;
@@ -354,6 +372,8 @@ final class Strategy {
 
     /** Eats and heals before it goes in, because hungry and hurt it does not last there. Null when it is as ready as it can be. */
     private Activity getReady() {
+        Activity bed = bedByThePortal();
+        if (bed != null) return bed;
         int food = brain.bot.getFoodData().getFoodLevel();
         if (food < FULL && brain.bestFood() != null) return new Activities.Eat(brain);
         if (food >= FULL && brain.bot.getHealth() < READY_HEALTH) return new Activities.Rest(brain);
