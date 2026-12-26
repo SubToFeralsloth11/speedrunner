@@ -1,6 +1,7 @@
 package dev.speedrunner;
 
 import com.mojang.authlib.GameProfile;
+import dev.speedrunner.mixin.RespawnAccessor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.protocol.game.ServerboundPlayerLoadedPacket;
 import net.minecraft.server.MinecraftServer;
@@ -165,6 +166,7 @@ public final class BotPlayer extends ServerPlayer {
         setPose(Pose.STANDING);
         setDeltaMovement(Vec3.ZERO);
         teleport(findRespawnPositionAndUseSpawnBlock(true, TeleportTransition.DO_NOTHING));
+        ((RespawnAccessor) connection).speedrunner$setWaitingForRespawn(false);
         connection.handleAcceptPlayerLoad(new ServerboundPlayerLoadedPacket()); // until then nothing can hurt it, like when it joins
         brain.cameBack();
     }

@@ -2,6 +2,11 @@
   "required": true,
   "package": "dev.speedrunner.mixin",
   "compatibilityLevel": "JAVA_25",
-  "mixins": ["SleepStatusMixin"],
-  "injectors": { "defaultRequire": 1 }
+  "mixins": [
+    "SleepStatusMixin",
+    "RespawnAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
 }
