@@ -455,7 +455,11 @@ final class Strategy {
         BlockPos cage = known != null ? known : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
         if (cage != null && cage.closerThan(brain.bot.blockPosition(), 9)) {
             Farm farm = Farm.around(brain, cage);
-            if (farm != null && brain.hands.spareBlocks() >= farm.missing() + 2) return farm;
+            if (farm != null && brain.hands.spareBlocks() >= farm.missing() + 8) {
+                // First it heals under there, inside the rock.
+                boolean ready = brain.pit() != null && brain.pit().equals(farm.below()) || brain.isSkipped(farm.below().asLong());
+                return farm.isInside() || ready ? farm : Pit.at(brain, farm.below());
+            }
         }
         // First the place to heal in, right where it fights.
         BlockPos near = memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);

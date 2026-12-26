@@ -290,9 +290,12 @@ final class Hands {
             Vec3 normal = Vec3.atLowerCornerOf(side.getUnitVec3i());
             Vec3 middle = Vec3.atCenterOf(support).add(normal.scale(0.499));
             if (eye.subtract(middle).dot(normal) <= 0) continue;
+            // A fence is a lot thinner than the block it stands in.
+            AABB shape = supportState.getShape(level, support).bounds().move(support).deflate(0.002);
             for (double a : SPOTS) {
                 for (double b : SPOTS) {
-                    Vec3 point = onFace(middle, side, a, b);
+                    Vec3 face = onFace(middle, side, a, b);
+                    Vec3 point = new Vec3(Mth.clamp(face.x, shape.minX, shape.maxX), Mth.clamp(face.y, shape.minY, shape.maxY), Mth.clamp(face.z, shape.minZ, shape.maxZ));
                     BlockHitResult hit = ray(point.subtract(eye).normalize(), REACH);
                     if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(support) || hit.getDirection() != side) continue;
                     lookAt(point, 1.5);

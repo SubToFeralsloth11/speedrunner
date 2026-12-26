@@ -19,6 +19,10 @@ final class Pit extends Activity {
         this.bottom = bottom;
     }
 
+    static Pit at(Brain brain, BlockPos bottom) {
+        return new Pit(brain, bottom);
+    }
+
     static Pit back(Brain brain) {
         return new Pit(brain, brain.pit());
     }

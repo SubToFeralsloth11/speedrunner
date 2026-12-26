@@ -27,10 +27,10 @@ final class Farm extends Activity {
     private final Direction right, back;
     private final BlockPos stand;
     private static final int SAFE_TICKS = 110;
-    private static final float FIT = 16;
+    private static final float FIT = 16, HURT = 9, SHUT = 12;
     private final java.util.Set<java.util.UUID> known = new java.util.HashSet<>();
     private int alone, lastWave = -SAFE_TICKS;
-    private boolean out, built;
+    private boolean there, out, built, shut;
     private final java.util.Set<BlockPos> hard = new java.util.HashSet<>();
 
     /** Null when this is not the usual platform, with walls on three sides and stairs on the fourth. */
@@ -52,40 +52,46 @@ final class Farm extends Activity {
         this.spawner = spawner;
         this.back = back;
         right = back.getCounterClockWise();
-        stand = at(-1, -1, 1);
+        stand = at(-1, -1, -1);
     }
 
     private BlockPos at(int toTheRight, int up, int behind) {
         return spawner.relative(right, toTheRight).above(up).relative(back, behind);
     }
 
-    /** What it puts down while it stands in the room: the way in, the roof over their side, and what is close to that. */
-    private List<BlockPos> fromTheRoom() {
+    /** What it puts down from its hole, first of all over its own head: the low roof over most of the room, and a sill at the stairs. */
+    private List<BlockPos> cover() {
         List<BlockPos> all = new ArrayList<>();
-        for (int side = -1; side <= 1; side++) for (int up = 0; up <= 1; up++) all.add(at(side, up, -3));
-        for (int behind = 2; behind >= 0; behind--) for (int side = 2; side >= 1; side--) all.add(at(side, 2, behind));
-        all.add(at(2, 1, -1));
-        for (int behind = -2; behind < 0; behind++) for (int side = 1; side >= 0; side--) all.add(at(side, 1, behind));
+        for (int[] at : new int[][] {{-2, 1, -1}, {-1, 1, -1}, {-2, -1, -1}, {-1, -1, -2}, {-1, -1, 0}, {1, 1, -2}, {0, 1, -2}, {-1, 1, -2}, {0, 1, -1}, {-2, 1, 0},
+                {0, 1, 2}, {0, 1, 1}, {0, 1, 0}, {-1, 1, 0}, {-1, 1, 2}, {-1, 1, 1}, {-2, 1, 1}, {-2, 1, 2}, {1, 0, -3}, {0, 0, -3}, {-1, 0, -3}}) all.add(at(at[0], at[1], at[2]));
         return all;
     }
 
-    /** What it puts down from its hole: the low roof over its own side. */
-    private List<BlockPos> fromTheHole() {
+    /** The way to the rods, under the roof. It is open while it is out there. */
+    private List<BlockPos> way() {
+        return List.of(at(1, -1, -1), at(0, -1, -1));
+    }
+
+    /** The higher roof over their side. From its hole it does not see where that goes, so it steps out for it. */
+    private List<BlockPos> roof() {
         List<BlockPos> all = new ArrayList<>();
-        // The way to the rods, under the roof.
-        all.add(at(1, -1, 1));
-        all.add(at(0, -1, 1));
-        for (int side = -2; side <= -1; side++) for (int behind : new int[] {-2, -1, 0, 2, 1}) all.add(at(side, 1, behind));
-        all.add(at(0, 1, 0));
-        all.add(at(0, 1, 2));
-        all.add(at(0, 1, 1));
+        for (int[] at : new int[][] {{2, 2, 2}, {2, 2, 1}, {2, 2, 0}, {2, 2, -1}, {1, 2, 0}, {1, 2, -1}, {2, 1, 2}, {1, 1, 2}, {2, 1, 1}, {1, 1, 1}}) all.add(at(at[0], at[1], at[2]));
         return all;
     }
 
     private List<BlockPos> plan() {
-        List<BlockPos> all = fromTheRoom();
-        all.addAll(fromTheHole());
+        List<BlockPos> all = cover();
+        all.addAll(way());
+        all.addAll(roof());
         return all;
+    }
+
+    /** The first of these that is still missing and has room, or null. */
+    private BlockPos next(List<BlockPos> blocks) {
+        for (BlockPos pos : blocks) {
+            if (!isFull(pos) && !hard.contains(pos) && brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) return pos;
+        }
+        return null;
     }
 
     int missing() {
@@ -99,7 +105,7 @@ final class Farm extends Activity {
     }
 
     private AABB chamber() {
-        return new AABB(at(1, 0, 0)).minmax(new AABB(at(2, 1, 2)));
+        return new AABB(at(1, 0, -1)).minmax(new AABB(at(2, 1, 0)));
     }
 
     @Override
@@ -111,75 +117,188 @@ final class Farm extends Activity {
     State tick() {
         var level = brain.bot.level();
         List<Blaze> inside = level.getEntitiesOfClass(Blaze.class, chamber(), LivingEntity::isAlive);
-        built = fromTheRoom().stream().allMatch(pos -> isFull(pos) || hard.contains(pos));
-        if (!built) return build();
+        for (Blaze blaze : inside) if (known.add(blaze.getUUID())) lastWave = ticks();
         LivingEntity target = null;
         Vec3 spot = null;
-        for (Blaze blaze : inside) {
+        for (Blaze blaze : level.getEntitiesOfClass(Blaze.class, brain.bot.getBoundingBox().inflate(3), LivingEntity::isAlive)) {
             Vec3 part = visiblePart(blaze);
             // The one that is hurt most goes first.
             if (part == null || spot != null && blaze.getHealth() >= target.getHealth()) continue;
             spot = part;
             target = blaze;
         }
-        for (Blaze blaze : inside) if (known.add(blaze.getUUID())) lastWave = ticks();
-        boolean there = brain.bot.blockPosition().equals(stand);
+        BlockPos at = brain.bot.blockPosition();
+        there = at.equals(stand) && isFull(stand.below());
+        boolean below = there || at.equals(at(0, -1, -1)) || at.equals(at(1, -1, -1));
+        if (!below) {
+            out = false;
+            return getIn();
+        }
         alone = inside.isEmpty() ? alone + 1 : 0;
+        boolean fit = brain.bot.getHealth() >= (out ? HURT : FIT);
         List<ItemEntity> rods = level.getEntitiesOfClass(ItemEntity.class, chamber().inflate(1.2), item -> Want.BLAZE_ROD.matches.test(item.getItem()));
-        if (brain.bot.blockPosition().equals(at(1, -1, 1)) && spot != null) {
+        if (!there && spot != null && fit) {
             // Out there with one of them it is one against one, and that is over after three hits.
             brain.walker.legs.stay(brain.bot.position());
             return hit(target, spot);
         }
+        BlockPos cover = there ? next(cover()) : null, roof = next(roof());
         // Right after a wave the next one takes at least ten seconds.
-        if (there) out = alone > LINGER && !rods.isEmpty() && ticks() - lastWave < SAFE_TICKS && brain.bot.getHealth() >= FIT;
-        if (out && !rods.isEmpty() && inside.isEmpty() && brain.bot.blockPosition().closerThan(stand, 3)) return fetch(rods.getFirst().position());
+        if (!out) out = there && fit && cover == null && inside.isEmpty() && (roof != null || alone > LINGER && !rods.isEmpty() && ticks() - lastWave < SAFE_TICKS);
+        if (out && fit && inside.isEmpty() && (roof != null || !rods.isEmpty())) return goOut(roof, rods);
         out = false;
-        if (!there) return goBack();
-        // As close to the gap as it gets, to reach all of the room.
+        if (!there) {
+            walk(Vec3.atBottomCenterOf(stand));
+            return State.BUSY;
+        }
+        return watch(cover, target, spot);
+    }
+
+    /**
+     * Two blocks over its head and four around it, and nothing gets at it any more. From in there it opens one side at a time to
+     * put down the rest, and shuts it again to heal. A blaze that sees it takes three seconds before it shoots.
+     */
+    private State coverUp(BlockPos next, LivingEntity target, Vec3 spot) {
+        for (BlockPos over : new BlockPos[] {at(-2, 1, -1), at(-1, 1, -1)}) if (!isFull(over) && !hard.contains(over)) return put(over);
+        float health = brain.bot.getHealth();
+        if (health < SHUT) shut = true;
+        if (health >= FIT + 2 || brain.bestFood() == null && brain.bot.getFoodData().getFoodLevel() < 18) shut = false;
+        BlockPos side = side(next);
+        for (BlockPos pos : new BlockPos[] {at(0, 0, -1), at(-1, 0, 0), at(-1, 0, -2), at(-2, 0, -1)}) {
+            if (isFull(pos) || !shut && pos.equals(side)) continue;
+            LivingEntity body = brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), other -> other != brain.bot && other.isAlive()).stream().findFirst().orElse(null);
+            if (body != null) {
+                Vec3 part = visiblePart(body);
+                if (part != null) return hit(body, part);
+                continue;
+            }
+            brain.hands.place(pos, Hands::isSpare, brain.memory());
+            return State.BUSY;
+        }
+        if (shut) {
+            hard.clear();
+            eat();
+            return State.BUSY;
+        }
+        if (isFull(side)) return brain.hands.dig(side, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+        if (spot != null && brain.bot.getAttackStrengthScale(0.5f) > 0.92) return hit(target, spot);
+        return put(next);
+    }
+
+    /** The side of its shelter through which it sees where this block goes. */
+    private BlockPos side(BlockPos pos) {
+        Vec3 off = Vec3.atLowerCornerOf(pos.subtract(spawner));
+        double behind = off.dot(Vec3.atLowerCornerOf(back.getUnitVec3i())), aside = off.dot(Vec3.atLowerCornerOf(right.getUnitVec3i()));
+        if (behind > -0.5) return aside < -1.5 && behind < 0.5 ? at(-2, 0, -1) : at(-1, 0, 0);
+        if (aside > 0.5 || aside > -0.5) return at(0, 0, -1);
+        return behind < -1.5 ? at(-1, 0, -2) : at(-2, 0, -1);
+    }
+
+    private boolean eat() {
+        var food = brain.bestFood();
+        if (food == null || brain.bot.getFoodData().getFoodLevel() >= 18 && (brain.bot.getHealth() >= FIT || brain.bot.getFoodData().getFoodLevel() >= 20)) return false;
+        brain.hands.select(stack -> stack == food);
+        brain.hands.holdUse();
+        return true;
+    }
+
+    /** Deeper in the rock under its hole, with the floor of the room as its lid. */
+    BlockPos below() {
+        return stand.below(2);
+    }
+
+    boolean isInside() {
+        BlockPos at = brain.bot.blockPosition();
+        return at.equals(stand) || at.equals(stand.below()) || at.equals(stand.below(2));
+    }
+
+    /** From below it digs its way up into it. From the room it opens the floor and drops in. */
+    private State getIn() {
+        Vec3 off = brain.bot.position().subtract(Vec3.atBottomCenterOf(at(0, 0, 0)));
+        boolean inRoom = Math.abs(off.x) < 2.5 && Math.abs(off.z) < 2.5 && off.y > -0.4 && off.y < 1.5;
+        if (!inRoom) {
+            BlockPos at = brain.bot.blockPosition();
+            if (at.getX() == stand.getX() && at.getZ() == stand.getZ() && at.getY() >= stand.getY() - 2 && at.getY() <= stand.getY()) return rise();
+            boolean lower = off.y < -1.5;
+            return brain.walker.go(new Goals.At(lower ? stand : at(-1, 0, -2)), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+        }
+        Vec3 hole = Vec3.atBottomCenterOf(stand), way = hole.subtract(brain.bot.position()).multiply(1, 0, 1);
+        if (!isFull(stand)) {
+            walk(hole);
+            return State.BUSY;
+        }
+        if (way.length() > 1.6) {
+            walk(hole);
+            return State.BUSY;
+        }
+        // Not from on top of it: next to it, so that it sees where it goes.
+        brain.walker.legs.stay(brain.bot.position());
+        return brain.hands.dig(stand, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+    }
+
+    /** Up from under the floor, with a block under its feet after each jump. */
+    private State rise() {
+        brain.walker.legs.stay(Vec3.atBottomCenterOf(stand));
+        if (isFull(stand)) return brain.hands.dig(stand, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+        for (BlockPos pos : new BlockPos[] {stand.below(2), stand.below()}) {
+            if (isFull(pos)) continue;
+            if (brain.bot.onGround()) brain.walker.legs.jump();
+            // It only fits once its feet are above it. Until then it is looking down at the place already.
+            if (brain.bot.getY() >= pos.getY() + 1) brain.hands.place(pos, Hands::isSpare, brain.memory());
+            else brain.hands.lookAt(Vec3.atBottomCenterOf(pos), 1);
+            return State.BUSY;
+        }
+        return State.BUSY;
+    }
+
+    /** In its hole. */
+    private State watch(BlockPos cover, LivingEntity target, Vec3 spot) {
         Vec3 off = brain.bot.position().subtract(Vec3.atBottomCenterOf(stand)), aside = Vec3.atLowerCornerOf(right.getUnitVec3i());
-        boolean shut = isFull(at(0, -1, 1));
+        BlockPos way = next(way());
         // With the way out still open it stands clear of it, so that the block fits.
-        if (!shut && off.dot(aside) > 0.12) {
+        if (!isFull(at(0, -1, -1)) && off.dot(aside) > 0.12) {
             walk(Vec3.atBottomCenterOf(stand));
             return State.BUSY;
         }
         double sideways = off.dot(Vec3.atLowerCornerOf(back.getUnitVec3i()));
-        Vec3 press = (shut && off.dot(aside) < 0.18 ? aside : Vec3.ZERO).add(Vec3.atLowerCornerOf(back.getUnitVec3i()).scale(Math.abs(sideways) > 0.08 ? -Math.signum(sideways) * 0.6 : 0));
-        brain.walker.legs.stepOff(press.lengthSqr() > 0 ? press.normalize() : Vec3.ZERO);
-        for (BlockPos pos : plan()) {
-            if (isFull(pos)) continue;
-            if (hard.contains(pos) || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) continue;
-            if (!pos.closerToCenterThan(brain.bot.getEyePosition(), Hands.REACH + 0.5)) continue;
-            return put(pos);
-        }
+        // As close to the gap as it gets, to reach all of the room.
+        Vec3 press = (isFull(at(0, -1, -1)) && isFull(at(-1, 1, -1)) && off.dot(aside) < 0.18 ? aside : Vec3.ZERO).add(Vec3.atLowerCornerOf(back.getUnitVec3i()).scale(Math.abs(sideways) > 0.08 ? -Math.signum(sideways) * 0.6 : 0));
+        brain.walker.legs.slide(press.lengthSqr() > 0 ? press.normalize() : Vec3.ZERO);
+        if (way != null) return put(way);
+        if (cover != null) return coverUp(cover, target, spot);
+        built = true;
+        if (isFull(at(0, 0, -1))) return brain.hands.dig(at(0, 0, -1), brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         if (spot != null) return hit(target, spot);
-        var food = brain.bestFood();
-        if (food != null && (brain.bot.getFoodData().getFoodLevel() < 18 || brain.bot.getHealth() < FIT && brain.bot.getFoodData().getFoodLevel() < 20)) {
-            brain.hands.select(stack -> stack == food);
-            brain.hands.holdUse();
-            return State.BUSY;
-        }
+        if (eat()) return State.BUSY;
         brain.hands.select(Want::isWeapon);
-        brain.hands.lookAt(Vec3.atCenterOf(at(1, 0, 1)), 3);
+        brain.hands.lookAt(Vec3.atCenterOf(at(1, 0, -1)), 3);
         return State.BUSY;
     }
 
-    private State build() {
-        // From here it sees the insides of all of it.
-        BlockPos middle = at(1, 0, 0);
-        if (!brain.bot.blockPosition().equals(middle)) return brain.walker.go(new Goals.At(middle), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
-        brain.walker.legs.stay(Vec3.atBottomCenterOf(middle));
-        for (BlockPos pos : fromTheRoom()) {
-            if (isFull(pos) || hard.contains(pos) || !brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) continue;
-            return put(pos);
+    /** Digs along under the low roof, which stays shut, and finishes the high one or picks up the rods. */
+    private State goOut(BlockPos roof, List<ItemEntity> rods) {
+        for (BlockPos pos : new BlockPos[] {at(0, -1, -1), at(1, -1, -1)}) {
+            if (!isFull(pos)) continue;
+            brain.walker.legs.stay(brain.bot.position());
+            return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         }
+        Vec3 end = Vec3.atBottomCenterOf(at(1, -1, -1));
+        boolean arrived = brain.bot.position().distanceTo(end) < 0.45;
+        if (roof != null && arrived) {
+            Vec3 closer = end.add(Vec3.atLowerCornerOf(back.getUnitVec3i()).scale(0.19)), left = closer.subtract(brain.bot.position()).multiply(1, 0, 1);
+            brain.walker.legs.slide(left.length() > 0.08 ? left.normalize() : Vec3.ZERO);
+            return put(roof);
+        }
+        brain.hands.select(Want::isWeapon);
+        walk(arrived ? rods.getFirst().position() : end);
         return State.BUSY;
     }
 
     private State put(BlockPos pos) {
         if (brain.hands.spareBlocks() == 0) return State.FAILED;
-        if (brain.hands.place(pos, Hands::isSpare, brain.memory()) == Hands.Result.FAILED) {
+        Hands.Result result = brain.hands.place(pos, Hands::isSpare, brain.memory());
+        if (result == Hands.Result.DONE) hard.clear(); // there is something new to put them against
+        if (result == Hands.Result.FAILED) {
             hard.add(pos);
             brain.note("  no way to put a block at " + pos.subtract(spawner).toShortString() + " from " + brain.bot.blockPosition().subtract(spawner).toShortString());
         }
@@ -193,50 +312,10 @@ final class Farm extends Activity {
         return State.BUSY;
     }
 
-    /** Digs along under the roof, which stays shut: there may be blazes on top of it. */
-    private State fetch(Vec3 rod) {
-        for (BlockPos pos : new BlockPos[] {at(0, -1, 1), at(1, -1, 1)}) {
-            if (!isFull(pos)) continue;
-            brain.walker.legs.stay(brain.bot.position());
-            return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
-        }
-        brain.hands.select(Want::isWeapon);
-        Vec3 end = Vec3.atBottomCenterOf(at(1, -1, 1));
-        walk(brain.bot.position().distanceTo(end) < 0.4 ? rod : end);
-        return State.BUSY;
-    }
-
-    /** Down through the floor on their side, and along under it to its own. */
-    private State goBack() {
-        BlockPos entry = at(1, -1, 1), at = brain.bot.blockPosition();
-        boolean below = brain.bot.getY() < stand.getY() + 0.5 && at.closerThan(entry, 3);
-        if (!below) {
-            boolean inRoom = chamber().inflate(0.3).contains(brain.bot.position());
-            if (!inRoom) return brain.walker.go(new Goals.At(at(1, 0, 0)), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
-            if (isFull(entry)) return digFrom(at(1, 0, 0), entry);
-            walk(Vec3.atBottomCenterOf(entry));
-            return State.BUSY;
-        }
-        if (isFull(at(0, -1, 1))) return digFrom(entry, at(0, -1, 1));
-        if (isFull(stand)) return digFrom(entry, stand);
-        walk(Vec3.atBottomCenterOf(stand));
-        return State.BUSY;
-    }
-
-    private State digFrom(BlockPos from, BlockPos pos) {
-        Vec3 here = Vec3.atBottomCenterOf(from);
-        if (here.subtract(brain.bot.position()).horizontalDistance() > 0.35) {
-            walk(here);
-            return State.BUSY;
-        }
-        brain.walker.legs.stay(brain.bot.position());
-        return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
-    }
-
     /** There is floor everywhere in here, so it does not have to feel its way. */
     private void walk(Vec3 to) {
         Vec3 way = to.subtract(brain.bot.position()).multiply(1, 0, 1);
-        brain.walker.legs.stepOff(way.length() < 0.08 ? Vec3.ZERO : way.normalize());
+        brain.walker.legs.slide(way.length() < 0.08 ? Vec3.ZERO : way.normalize());
         brain.hands.lookAt(to.add(0, 0.3, 0), 4);
     }
 
@@ -253,9 +332,9 @@ final class Farm extends Activity {
         return best;
     }
 
-    /** While it builds it still defends itself like anywhere else. */
+    /** Nearly there it does not stop to fight any more: in the hole it is safe much sooner. */
     boolean holds() {
-        return built && brain.bot.blockPosition().closerThan(stand, 5);
+        return there || out || brain.bot.blockPosition().closerThan(stand, 3.5);
     }
 
     @Override

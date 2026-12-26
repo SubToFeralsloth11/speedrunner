@@ -30,6 +30,7 @@ final class Legs {
     private Vec3 hold, lean, push, heading, anchor = Vec3.ZERO;
     private int runUps;
     private boolean linedUp, backing, brave, sink, jumpNow, pushJump, pushSprint;
+    private boolean flat;
     private boolean hopping;
     private int hopSwitch;
 
@@ -105,6 +106,7 @@ final class Legs {
     /** Ignores the route for one tick and goes this way, for fights. */
     void push(Vec3 way, boolean sprint, boolean jump) {
         brave = false;
+        flat = false;
         push = way;
         pushSprint = sprint;
         pushJump = jump;
@@ -114,6 +116,12 @@ final class Legs {
     void stepOff(Vec3 way) {
         push(way, false, false);
         brave = true;
+    }
+
+    /** Like that, and it does not climb onto anything on the way either. */
+    void slide(Vec3 way) {
+        stepOff(way);
+        flat = true;
     }
 
     void alsoJump() {
@@ -180,7 +188,7 @@ final class Legs {
             // Sneaking, it cannot step off.
             if (!brave && bot.onGround() && !bot.isInWater() && !Ground.safeBelow(memory, bot.position().add(bot.getDeltaMovement().scale(SLIDE)).add(push.scale(0.5)))) sneak = true;
             if (pushJump && !brave && bot.onGround() && !safeToHop(memory, push)) pushJump = false;
-            jump |= pushJump || push.lengthSqr() > 0 && bot.onGround() && stepAhead(memory, push);
+            jump |= pushJump || !flat && push.lengthSqr() > 0 && bot.onGround() && stepAhead(memory, push);
             sprint = pushSprint && bot.zza > 0 && canSprint();
             push = null;
         } else if (lean != null || hold != null) {
