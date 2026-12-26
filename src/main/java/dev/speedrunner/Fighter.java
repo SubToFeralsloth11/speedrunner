@@ -22,7 +22,7 @@ final class Fighter {
     private static final double JUMP_DISTANCE = 4.8;
     private static final double KEEP = 2.8;
     private static final float DESPERATE = 9;
-    private static final double UNDER_IT = 2, LEGS = 1.1;
+    private static final double UNDER_IT = 2, LEGS = 1.1, CROWD = 9;
 
     private final Brain brain;
     private final BotPlayer bot;
@@ -102,8 +102,8 @@ final class Fighter {
         } else if (!inReach) {
             waiting = 0;
         }
-        if (target instanceof Creeper && charge > READY - 0.25) {
-            // Running into the blow throws it much farther back.
+        if (target instanceof Creeper && charge > READY - 0.25 && bot.level().getEntitiesOfClass(Creeper.class, bot.getBoundingBox().inflate(CROWD)).size() < 2) {
+            // Running into the blow throws it much farther back. With a second one around it would run into that.
             legs.push(way, true, false);
             return true;
         }
