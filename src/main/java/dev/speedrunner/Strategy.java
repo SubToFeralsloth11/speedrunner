@@ -50,11 +50,50 @@ final class Strategy {
 
     private static final int BOAT_PLANKS = 5;
 
+    private static final int MOST_FETCHES = 60;
+    private Brain.Lost fetching;
+    private int fetches;
     private int suppliesSince = -1;
     private int digSide, foodSearch, foodSince = -1, watched;
 
     Strategy(Brain brain) {
         this.brain = brain;
+    }
+
+    /** The next step towards what it lost when it died, or null when there is nothing to fetch. */
+    Activity fetchLost() {
+        Brain.Lost lost = brain.lost();
+        if (lost == null) return null;
+        BlockPos at = brain.bot.blockPosition();
+        boolean same = brain.bot.level().dimension() == lost.dimension();
+        if (lost != fetching) {
+            fetching = lost;
+            fetches = 0;
+        }
+        if (++fetches > MOST_FETCHES) return giveUp();
+        if (!same) {
+            if (lost.dimension() != Level.NETHER) return null; // it comes past there later
+            BlockPos lit = brain.memory().findLandmark(at, block -> block == Blocks.NETHER_PORTAL, brain::isSkipped);
+            return lit != null ? new Stronghold.GoBack(brain, lit) : giveUp();
+        }
+        if (lost.pos().closerThan(at, 14)) {
+            Activity pickUp = pickUp(brain.memory());
+            if (pickUp != null) return pickUp;
+        }
+        if (!lost.pos().closerThan(at, 3)) return new Activities.Go(brain, new Goals.Near(lost.pos(), 2), true, 2400);
+        brain.note("  has its things back: " + brain.count(Want::isWorthPickingUp));
+        return giveUp();
+    }
+
+    private Activity giveUp() {
+        brain.forgetLost();
+        fetching = null;
+        return null;
+    }
+
+    /** It lost its things for good. */
+    private boolean isBare() {
+        return brain.deaths() > 0 && brain.count(Want::isWeapon) == 0;
     }
 
     /** Never null: with nothing left to do it explores. */
@@ -63,7 +102,8 @@ final class Strategy {
         if (brain.bot.level().dimension() == Level.NETHER) return inNether();
         if (brain.bot.level().dimension() == Level.END) return new DragonFight(brain);
         if (hasAllForEyes()) return towardsEnd();
-        if (brain.portal() != null) return towardsNether();
+        // Empty-handed after a death it makes new tools first.
+        if (brain.portal() != null && !isBare()) return towardsNether();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
 
@@ -336,6 +376,7 @@ final class Strategy {
     Activity towardsRods(int count) {
         if (brain.count(Want.BLAZE_ROD) >= count) return null;
         Memory memory = brain.memory();
+        if (isBare()) return next();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
         if (brain.bot.level().dimension() != Level.NETHER) return towardsNether();
@@ -436,6 +477,11 @@ final class Strategy {
     }
 
     private Activity inNether() {
+        if (isBare()) {
+            // Without anything it does not last here.
+            BlockPos home = brain.memory().findLandmark(brain.bot.blockPosition(), block -> block == Blocks.NETHER_PORTAL, brain::isSkipped);
+            if (home != null) return new Stronghold.GoBack(brain, home);
+        }
         brain.reach("Nether");
         Activity rods = towardsRods(rods());
         if (rods != null) return rods;

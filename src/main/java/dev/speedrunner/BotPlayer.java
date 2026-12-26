@@ -15,6 +15,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndPortalBlock;
 import net.minecraft.world.level.portal.TeleportTransition;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
@@ -30,7 +31,7 @@ public final class BotPlayer extends ServerPlayer {
     private static final String NAME = "Speedrunner";
     /** How many default skins the game picks from, by player id. */
     private static final int DEFAULT_SKINS = 18;
-    private static final int DEATH_ANIMATION_TICKS = 19;
+    private static final int DEATH_ANIMATION_TICKS = 19, MOST_DEATHS = 15;
 
     private final Brain brain = new Brain(this);
     private Vec3 pendingKnock;
@@ -145,6 +146,28 @@ public final class BotPlayer extends ServerPlayer {
         super.die(source);
     }
 
+    /** Like a player it can start again from its spawn point. In the End there would be no way back to its things. */
+    boolean comesBack() {
+        return !leaving && level().dimension() != Level.END && brain.deaths() <= MOST_DEATHS && System.getProperty("speedrunner.drill") == null;
+    }
+
+    private void comeBack() {
+        dead = false;
+        deathTime = 0;
+        setHealth(getMaxHealth());
+        removeAllEffects();
+        clearFire();
+        resetFallDistance();
+        setAirSupply(getMaxAirSupply());
+        getFoodData().setFoodLevel(20);
+        getFoodData().setSaturation(5);
+        setLastHurtByMob(null);
+        setPose(Pose.STANDING);
+        setDeltaMovement(Vec3.ZERO);
+        teleport(findRespawnPositionAndUseSpawnBlock(true, TeleportTransition.DO_NOTHING));
+        brain.cameBack();
+    }
+
     void knock(Vec3 movement) {
         pendingKnock = movement;
     }
@@ -180,7 +203,10 @@ public final class BotPlayer extends ServerPlayer {
         Vec3 moved = position().subtract(before);
         if (moved.lengthSqr() < 100) checkMovementStatistics(moved.x, moved.y, moved.z); // makes running cost food
         level().getChunkSource().move(this);
-        if (deathTime >= DEATH_ANIMATION_TICKS) leave();
+        if (deathTime >= DEATH_ANIMATION_TICKS) {
+            if (comesBack()) comeBack();
+            else leave();
+        }
     }
 
     /** The server moves this player itself instead of waiting for movement packets. */

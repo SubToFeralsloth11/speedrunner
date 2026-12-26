@@ -31,6 +31,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Deque;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -112,6 +113,8 @@ final class Brain {
     private int clutches;
     private LivingEntity foe;
     private String death;
+    private int deaths;
+    private final Deque<Lost> lost = new ArrayDeque<>();
     private BlockPos goal;
     private int failures;
     private boolean hadPickaxe;
@@ -186,7 +189,41 @@ final class Brain {
     void died(String how) {
         death = how;
         note("* died: " + how + ", while busy with " + doing());
-        if (order != null) order.died();
+        deaths++;
+        // Nothing was in its pockets when it dies on the way to its things.
+        boolean carried = bot.getInventory().getNonEquipmentItems().stream().anyMatch(Want::isWorthPickingUp);
+        if (carried && bot.level().dimension() != Level.END) lost.add(new Lost(bot.level().dimension(), bot.blockPosition()));
+        if (order != null && !bot.comesBack()) order.died();
+    }
+
+    /** Where it died, with what it had there. */
+    record Lost(ResourceKey<Level> dimension, BlockPos pos) {}
+
+    int deaths() {
+        return deaths;
+    }
+
+    void cameBack() {
+        note("  back at the spawn point, death " + deaths + (lost.isEmpty() ? "" : ", its things are at " + lost.getLast().pos().toShortString()));
+        hadPickaxe = false;
+        foe = null;
+        failures = 0;
+        walker.stop();
+        drop();
+    }
+
+    /** The place to go back to for its things, or null. */
+    Lost lost() {
+        return lost.isEmpty() ? null : lost.getLast();
+    }
+
+    void forgetLost() {
+        lost.removeLast();
+    }
+
+    /** With empty hands it does not fight and does not go home to heal. It only wants its things. */
+    private boolean isBare() {
+        return !lost.isEmpty() && count(Want::isWeapon) == 0;
     }
 
     String death() {
@@ -318,7 +355,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || isBare() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -376,7 +413,7 @@ final class Brain {
      */
     private boolean goHome(Memory memory) {
         if (bot.level().dimension() != Level.NETHER || portalThere == null) return false;
-        if (holdsPlace()) return false;
+        if (holdsPlace() || isBare()) return false;
         if (pit != null && !isSkipped(pit.asLong()) && pit.closerThan(bot.blockPosition(), BACK_TO_PIT) && (bestFood() != null || bot.getFoodData().getFoodLevel() >= 18)) {
             // Its hole is much closer than the portal.
             if (bot.getHealth() - bot.getRemainingFireTicks() / 20f >= INTO_PIT) return false;
@@ -443,6 +480,8 @@ final class Brain {
 
     /** Null while it waits for the player to ask for something else. */
     private Activity nextStep() {
+        Activity back = strategy.fetchLost();
+        if (back != null) return back;
         if (order != null) {
             ordered = order.next(bot.tickCount);
             if (ordered != null) return ordered;

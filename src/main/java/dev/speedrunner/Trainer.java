@@ -132,7 +132,7 @@ final class Trainer {
                     bot.getFoodData().getFoodLevel(), bot.brain().doing()));
         }
         if (ticks % NOTES == 0 || !bot.isAlive() || ticks >= maxTicks) takeNotes();
-        if (bot.isAlive() && ticks < maxTicks) return;
+        if ((bot.isAlive() || bot.comesBack()) && ticks < maxTicks) return;
         print(bot.isAlive() ? "out of time" : "died: " + bot.brain().death());
         print("inventory " + inventory());
         print(String.format("hits %d, crits %d", bot.brain().fighter.hits(), bot.brain().fighter.crits()));
