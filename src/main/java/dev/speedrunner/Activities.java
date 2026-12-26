@@ -680,6 +680,7 @@ final class Activities {
         private BlockPos spot;
         private boolean placed;
         private Vec3 cramped;
+        private Route.Goal land;
         /** Where to stand to click it, once it did not work from anywhere in reach. */
         private BlockPos side;
         private int sides;
@@ -705,8 +706,13 @@ final class Activities {
                     spot = freeSpot(memory);
                     placed = false;
                 }
-                if (spot == null && cramped == null) cramped = brain.bot.position();
-                if (spot == null) return brain.walker.go(new Goals.Away(cramped, 4), true, memory) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+                if (spot == null && cramped == null) {
+                    cramped = brain.bot.position();
+                    // Out at sea it heads for the land where it started.
+                    BlockPos start = brain.bot.level().getRespawnData().pos();
+                    if (brain.bot.isInWater() && brain.bot.level().dimension() == net.minecraft.world.level.Level.OVERWORLD) land = new Goals.Towards(start.getX(), start.getZ(), brain.surfaceHeight() + 24, 8);
+                }
+                if (spot == null) return brain.walker.go(land != null ? land : new Goals.Away(cramped, 4), true, memory) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             }
             if (!placed) {
                 if (memory.kind(spot.getX(), spot.getY(), spot.getZ()) == Cells.SOLID && !memory.remembers(spot, block)) {

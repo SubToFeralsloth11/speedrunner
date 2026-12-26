@@ -1,0 +1,7 @@
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add -80 465 -48 500
+give Speedrunner oak_planks 20
+give Speedrunner stick 12
+give Speedrunner cobblestone 64
+give Speedrunner cooked_beef 16
+tp Speedrunner -64 63 483
