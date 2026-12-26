@@ -134,6 +134,7 @@ final class Trainer {
         if (ticks % NOTES == 0 || !bot.isAlive() || ticks >= maxTicks) takeNotes();
         if ((bot.isAlive() || bot.comesBack()) && ticks < maxTicks) return;
         print(bot.isAlive() ? "out of time" : "died: " + bot.brain().death());
+        print(String.format("blocks placed %d, %.1f per minute", bot.brain().hands.placed(), bot.brain().hands.placed() * 1200.0 / Math.max(1, ticks)));
         print("inventory " + inventory());
         print(String.format("hits %d, crits %d", bot.brain().fighter.hits(), bot.brain().fighter.crits()));
         for (Map.Entry<String, Integer> entry : bot.brain().milestones().entrySet()) print("milestone " + entry.getKey() + " " + clock(entry.getValue()));

@@ -1,0 +1,16 @@
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 410 -670 500 -610
+fill 424 118 -652 470 120 -628 stone
+fill 424 121 -652 470 150 -628 air
+fill 432 121 -644 470 145 -644 obsidian
+fill 432 121 -636 470 145 -636 obsidian
+fill 432 121 -644 432 145 -636 obsidian
+fill 470 121 -644 470 145 -636 obsidian
+fill 440 121 -643 469 122 -637 obsidian
+fill 446 123 -643 470 124 -637 obsidian
+fill 452 125 -643 470 126 -637 obsidian
+fill 458 127 -643 470 132 -637 obsidian
+fill 464 133 -640 464 136 -640 oak_log
+give Speedrunner cobblestone 64
+give Speedrunner stone_axe
+tp Speedrunner 434.5 121 -639.5 -90 -10

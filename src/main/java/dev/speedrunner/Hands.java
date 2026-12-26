@@ -49,6 +49,7 @@ final class Hands {
     private final BotPlayer bot;
     private Vec3 focus;
     private double[] steady;
+    private int placed;
     private double slack;
     private BlockPos digging;
     private float progress;
@@ -100,6 +101,11 @@ final class Hands {
         this.slack = slack;
     }
 
+    /** How many blocks it has put down so far. */
+    int placed() {
+        return placed;
+    }
+
     /** Holds the view at exactly this angle, moving the mouse a little every tick. For one tick. */
     void steady(double yaw, double pitch) {
         steady = new double[] {yaw, pitch};
@@ -117,7 +123,9 @@ final class Hands {
         BlockHitResult hit = crosshair();
         if (hit.getType() == HitResult.Type.MISS || !hit.getBlockPos().equals(block) || hit.getDirection() != side) return false;
         click(hit);
-        return !bot.level().getBlockState(block.relative(side)).canBeReplaced();
+        boolean there = !bot.level().getBlockState(block.relative(side)).canBeReplaced();
+        if (there) placed++;
+        return there;
     }
 
     BlockHitResult crosshair() {
@@ -279,6 +287,7 @@ final class Hands {
                     }
                     BlockState after = level.getBlockState(pos);
                     if (!after.canBeReplaced()) {
+                        placed++;
                         memory.remember(pos.getX(), pos.getY(), pos.getZ(), after);
                         return Result.DONE;
                     }
