@@ -1,0 +1,13 @@
+# staged
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 225 210 275 250
+execute in minecraft:overworld run fill 232 20 212 252 45 232 stone
+execute in minecraft:overworld run fill 242 26 222 242 29 222 water
+execute in minecraft:overworld run fill 242 30 222 242 32 222 air
+execute in minecraft:overworld run setblock 242 33 222 glowstone
+execute in minecraft:overworld run fill 233 28 221 239 32 223 air
+execute in minecraft:overworld run fill 233 33 221 239 33 223 glowstone
+give Speedrunner stone_pickaxe
+give Speedrunner cobblestone 40
+give Speedrunner bread 8
+tp Speedrunner 242.5 29.5 222.7 90 10
