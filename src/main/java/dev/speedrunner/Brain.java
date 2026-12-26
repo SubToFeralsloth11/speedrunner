@@ -128,6 +128,12 @@ final class Brain {
     private int ownWaterTicks;
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
+    private static final int STANDOFF_TICKS = 300, STANDOFF_OVER = 1200;
+    private static final double IN_ITS_FACE = 3, STANDOFF_AREA = 5;
+    private final java.util.Map<UUID, Integer> standoffs = new java.util.HashMap<>();
+    private Vec3 standoffAt;
+    private int standoffSince;
+    private float standoffHealth;
     private boolean inLava, goingHome;
     /** Where it is keeping lava out. */
     private BlockPos plugging;
@@ -1006,14 +1012,28 @@ final class Brain {
             boolean sniper = isShooter(sighting.type()) && bot.getLastHurtByMob() == creature;
             if (distance > (sniper ? 24 : isShooter(sighting.type()) ? 14 : sighting.type() == EntityTypes.CREEPER ? 8 : 6)
                     || Math.abs(creature.getY() - bot.getY()) > (sniper ? 12 : creature instanceof Blaze ? 8 : 4)) continue;
+            if (standoffs.getOrDefault(sighting.id(), 0) > bot.tickCount && distance > IN_ITS_FACE) continue;
             if (creature == foe) distance -= 1.5; // no switching back and forth
             if (distance < worstDistance) {
                 worst = creature;
                 worstDistance = distance;
             }
         }
+        if (worst == null || worst != foe || standoffAt == null || standoffAt.distanceTo(bot.position()) > STANDOFF_AREA || worst.getHealth() < standoffHealth || bot.hurtTime > 0) {
+            standoffAt = bot.position();
+            standoffHealth = worst == null ? 0 : worst.getHealth();
+            standoffSince = bot.tickCount;
+        }
         foe = worst;
         if (worst == null) return false;
+        if (!(worst instanceof Blaze) && bot.tickCount - standoffSince > STANDOFF_TICKS) {
+            // Neither gets at the other, for example with a ledge in between.
+            note("  leaves the " + worst.getType().getDescription().getString() + " alone, neither gets at the other");
+            standoffs.put(worst.getUUID(), bot.tickCount + STANDOFF_OVER);
+            standoffAt = null;
+            foe = null;
+            return false;
+        }
         if (worst instanceof EnderMan && shelter != null && shelter.isClose()) {
             // Back to where they cannot follow it.
             drop();

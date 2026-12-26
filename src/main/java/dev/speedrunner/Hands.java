@@ -508,6 +508,23 @@ final class Hands {
     }
 
     /** Makes room when its pockets are nearly full. Otherwise nothing it crafts fits anymore. */
+    /** Whatever it can miss most, when there is no room at all for what it makes. */
+    boolean makeRoom() {
+        Inventory inventory = bot.getInventory();
+        if (inventory.getFreeSlot() >= 0) return true;
+        int least = -1;
+        for (int pass = 0; pass < 3 && least < 0; pass++) {
+            for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+                ItemStack stack = inventory.getItem(slot);
+                boolean out = pass == 0 ? !Want.isWorthPickingUp(stack) : pass == 1 ? isSpare(stack) : stack.has(DataComponents.FOOD);
+                if (out && (least < 0 || stack.getCount() < inventory.getItem(least).getCount())) least = slot;
+            }
+        }
+        if (least < 0) return false;
+        bot.drop(inventory.removeItemNoUpdate(least), false, true);
+        return true;
+    }
+
     void dropJunk() {
         Inventory inventory = bot.getInventory();
         int free = 0, spare = spareBlocks(), junk = -1;

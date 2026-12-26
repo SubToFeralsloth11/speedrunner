@@ -813,6 +813,7 @@ final class Activities {
         @Override
         void end() {
             if (brain.bot.containerMenu != brain.bot.inventoryMenu) brain.bot.doCloseContainer();
+            else brain.bot.inventoryMenu.removed(brain.bot); // interrupted halfway, things are still in its crafting squares
         }
     }
 
@@ -823,6 +824,7 @@ final class Activities {
         private final Want result;
         private final int times;
         private Deque<Click> clicks;
+        private int before;
 
         Craft(Brain brain, Want result, int times) {
             super(brain, Blocks.CRAFTING_TABLE, Want.TABLE);
@@ -843,13 +845,15 @@ final class Activities {
             brain.walker.legs.stop();
             if (!mayClick()) return State.BUSY;
             if (clicks == null) {
+                if (!brain.hands.makeRoom()) return State.FAILED;
+                before = brain.count(result);
                 clicks = plan((AbstractCraftingMenu) brain.bot.containerMenu, times);
                 // With different kinds of wood it has to go one at a time.
                 if (clicks == null) clicks = plan((AbstractCraftingMenu) brain.bot.containerMenu, 1);
                 if (clicks == null) return State.FAILED;
             }
             Click click = clicks.poll();
-            if (click == null) return State.DONE;
+            if (click == null) return brain.count(result) > before ? State.DONE : State.FAILED;
             click(click.slot, click.button, click.input);
             return State.BUSY;
         }
