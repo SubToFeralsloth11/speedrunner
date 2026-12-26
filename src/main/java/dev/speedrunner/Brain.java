@@ -128,6 +128,8 @@ final class Brain {
     private int ownWaterTicks;
     /** Where the block goes that it means to land on. */
     private BlockPos landing, ledge;
+    private static final int NO_WINDOW_TICKS = 2400;
+    private int noWindowUntil;
     private boolean inLava, goingHome;
     /** Where it is keeping lava out. */
     private BlockPos plugging;
@@ -1123,6 +1125,15 @@ final class Brain {
 
     int surfaceHeight() {
         return surfaceHeight;
+    }
+
+    /** Fighting from its hole did not work, so for a while it goes out to them. */
+    void noWindow() {
+        noWindowUntil = bot.tickCount + NO_WINDOW_TICKS;
+    }
+
+    boolean canFightFromPit() {
+        return bot.tickCount >= noWindowUntil && pit != null && !isSkipped(pit.asLong()) && pit.closerThan(bot.blockPosition(), BACK_TO_PIT) && count(Want.SHIELD) > 0;
     }
 
     /** Leaves this block alone for a while. */

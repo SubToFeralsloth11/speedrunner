@@ -415,6 +415,7 @@ final class Strategy {
             Pit pit = Pit.beside(brain, near);
             if (pit != null) return pit;
         }
+        if (brain.canFightFromPit()) return Pit.fightFrom(brain);
         Activity blaze = hunt(memory, EntityTypes.BLAZE, known == null ? 40 : known.closerThan(brain.bot.blockPosition(), 12) ? 12 : 7);
         if (blaze != null) {
             watched = 0;
