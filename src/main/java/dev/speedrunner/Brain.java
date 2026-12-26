@@ -366,6 +366,11 @@ final class Brain {
         if (bot.tickCount % 100 == 0) memory.forgetFarPlaces(bot.blockPosition());
 
         hands.begin();
+        if (bot.isSleeping() && activity instanceof Sleep) {
+            walker.begin();
+            act();
+            return;
+        }
         if (bot.tickCount % 20 == 0) {
             hands.equipShield();
             // Under its roof it wants endermen to notice it.
@@ -501,6 +506,8 @@ final class Brain {
 
     /** Null while it waits for the player to ask for something else. */
     private Activity nextStep() {
+        Activity night = strategy.night();
+        if (night != null) return night;
         Activity back = strategy.fetchLost();
         if (back != null) return back;
         if (order != null) {

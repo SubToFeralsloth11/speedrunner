@@ -48,11 +48,15 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 50;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, DUSK = 10800;
+    private BlockPos camp;
+    private int sleepAfter;
 
     private static final int MOST_FETCHES = 60, MOST_BARE_TRIPS = 2, OWN_PORTAL_RANGE = 700;
     private Brain.Lost fetching;
     private int fetches;
+    private long fetchingSince;
+    private static final int FETCHING_TICKS = 9000, DEEP = 12;
     private int suppliesSince = -1;
     private int digSide, foodSearch, foodSince = -1, watched;
 
@@ -71,8 +75,11 @@ final class Strategy {
         if (lost != fetching) {
             fetching = lost;
             fetches = 0;
+            fetchingSince = brain.bot.level().getGameTime();
         }
-        if (++fetches > MOST_FETCHES) return giveUp();
+        if (++fetches > MOST_FETCHES || brain.bot.level().getGameTime() - fetchingSince > FETCHING_TICKS) return giveUp();
+        // Through rock with bare hands it takes longer than its things last.
+        if (same && lost.dimension() == Level.OVERWORLD && lost.pos().getY() < brain.surfaceHeight() - DEEP && !hasTool(Want.WOODEN_PICKAXE) && !hasTool(Want.STONE_PICKAXE) && !lost.pos().closerThan(at, 8)) return null;
         if (!same) {
             if (lost.dimension() != Level.NETHER) return null; // it comes past there later
             BlockPos lit = brain.memory().findLandmark(at, block -> block == Blocks.NETHER_PORTAL, brain::isSkipped);
@@ -144,9 +151,10 @@ final class Strategy {
         if (table != null) return table;
         if (brain.count(Want.COBBLE) < COBBLE_ENOUGH && needsIron()) return obtain(Want.COBBLE, COBBLE_ENOUGH);
 
+        // By the first night it wants to have one.
+        Activity bed = brain.bot.getBlockY() > brain.surfaceHeight() - BED_DEPTH && !isNight() ? takeBed(memory) : null;
+        if (bed != null) return bed;
         if (above && needsIron() && !isNight()) {
-            Activity bed = takeBed(memory);
-            if (bed != null) return bed;
             Activity village = village(memory);
             if (village != null) return village;
         }
@@ -183,6 +191,42 @@ final class Strategy {
         }
         brain.reach("early game done");
         return towardsNether();
+    }
+
+    /** In bed at night, and taking the bed along in the morning. Null when there is nothing to do about the night. */
+    Activity night() {
+        if (brain.bot.level().dimension() != Level.OVERWORLD) return null;
+        BlockPos at = brain.bot.blockPosition();
+        if (!canSleepNow() || brain.bot.tickCount < sleepAfter) {
+            BlockPos left = camp;
+            camp = null;
+            boolean there = left != null && left.closerThan(at, SLEEP_RANGE) && brain.count(Want.BED) == 0 && brain.bot.level().getBlockState(left).is(BlockTags.BEDS);
+            if (there) return new Activities.Mine(brain, left);
+            // Before it gets dark it wants to have one, whatever else it was doing.
+            boolean dusk = brain.bot.level().getOverworldClockTime() % 24000 > DUSK && !isNight();
+            return dusk && brain.bot.getBlockY() > brain.surfaceHeight() - DEEP ? takeBed(brain.memory()) : null;
+        }
+        if (!brain.bot.onGround()) return null;
+        if (camp != null && camp.closerThan(at, SLEEP_RANGE)) return new Sleep(brain, camp);
+        BlockPos bed = brain.memory().findLandmark(at, block -> block.defaultBlockState().is(BlockTags.BEDS), brain::isSkipped);
+        if (bed != null && bed.closerThan(at, SLEEP_RANGE)) return new Sleep(brain, bed);
+        if (brain.count(Want.BED) > 0) return SetSpawn.camp(brain);
+        // Running to one through the dark once is better than staying out there all night.
+        return bed != null && bed.closerThan(at, BED_RANGE) && at.getY() > brain.surfaceHeight() - DEEP ? new Sleep(brain, bed) : null;
+    }
+
+    void camp(BlockPos bed) {
+        camp = bed;
+    }
+
+    void sleepLater() {
+        sleepAfter = brain.bot.tickCount + SLEEP_AGAIN;
+    }
+
+    /** The game lets nobody into bed before this. */
+    boolean canSleepNow() {
+        long time = brain.bot.level().getOverworldClockTime() % 24000;
+        return time > 12560 && time < 23440;
     }
 
     /** Iron from the golem and the chests of a village. Null when there is nothing left to get, or none around. */
@@ -355,7 +399,7 @@ final class Strategy {
 
     /** One bed for that, when it comes past a village. */
     private Activity takeBed(Memory memory) {
-        if (brain.count(Want.BED) > 0 || brain.bot.getRespawnConfig() != null || brain.reached("early game done")) return null;
+        if (brain.count(Want.BED) > 0 || brain.portal() != null) return null;
         BlockPos at = brain.bot.blockPosition(), bed = memory.findLandmark(at, block -> block.defaultBlockState().is(BlockTags.BEDS), brain::isSkipped);
         return bed != null && bed.closerThan(at, BED_RANGE) ? new Activities.Mine(brain, bed) : null;
     }

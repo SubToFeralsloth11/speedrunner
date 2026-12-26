@@ -1,0 +1,6 @@
+gamerule spawn_mobs true
+time set 12700
+give Speedrunner red_bed
+give Speedrunner stone_axe
+give Speedrunner stone_pickaxe
+give Speedrunner bread 8

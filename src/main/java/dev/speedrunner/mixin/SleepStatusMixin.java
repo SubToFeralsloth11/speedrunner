@@ -13,9 +13,9 @@ import java.util.List;
 @Mixin(SleepStatus.class)
 abstract class SleepStatusMixin {
     @ModifyVariable(method = "update", at = @At("HEAD"), argsOnly = true)
-    private List<ServerPlayer> speedrunner$ignoreBot(List<ServerPlayer> players) {
+    private List<ServerPlayer> speedrunner$ignoreAwakeBot(List<ServerPlayer> players) {
         for (ServerPlayer player : players) {
-            if (player instanceof BotPlayer) return players.stream().filter(p -> !(p instanceof BotPlayer)).toList();
+            if (player instanceof BotPlayer && !player.isSleeping()) return players.stream().filter(p -> !(p instanceof BotPlayer) || p.isSleeping()).toList();
         }
         return players;
     }

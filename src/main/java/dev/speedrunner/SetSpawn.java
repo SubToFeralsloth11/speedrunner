@@ -7,13 +7,14 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 
-/** Puts a bed down where it stands and clicks it, so that it starts again from here when it dies. It does not sleep. */
+/** Puts a bed down where it stands: to start again from here when it dies, or only to sleep in it. */
 final class SetSpawn extends Activity {
     private static final int AROUND = 5;
 
     private final BlockPos stand;
     private final Direction way;
     private final BlockPos foot, head;
+    private boolean camp;
 
     private SetSpawn(Brain brain, BlockPos stand, Direction way) {
         super(brain);
@@ -45,6 +46,13 @@ final class SetSpawn extends Activity {
             }
         }
         return best;
+    }
+
+    /** Only for the night, or null when there is no place for it. */
+    static SetSpawn camp(Brain brain) {
+        SetSpawn bed = here(brain);
+        if (bed != null) bed.camp = true;
+        return bed;
     }
 
     static boolean isSetNear(BotPlayer bot, BlockPos place, double range) {
@@ -85,7 +93,11 @@ final class SetSpawn extends Activity {
     State tick() {
         ServerLevel level = brain.bot.level();
         if (brain.bot.isSleeping()) brain.bot.stopSleepInBed(true, true);
-        if (isSetNear(brain.bot, foot, 3)) {
+        if (camp && level.getBlockState(foot).is(BlockTags.BEDS)) {
+            brain.strategy().camp(foot);
+            return State.DONE;
+        }
+        if (!camp && isSetNear(brain.bot, foot, 3)) {
             brain.milestone("bed next to the portal");
             return State.DONE;
         }
@@ -105,11 +117,12 @@ final class SetSpawn extends Activity {
 
     @Override
     void failed() {
-        brain.reach("no room for a bed");
+        if (camp) brain.strategy().sleepLater();
+        else brain.reach("no room for a bed");
     }
 
     @Override
     public String toString() {
-        return "put a bed here, " + way;
+        return (camp ? "put a bed here for the night, " : "put a bed here, ") + way;
     }
 }
