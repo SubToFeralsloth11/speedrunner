@@ -395,7 +395,7 @@ final class Brain {
 
     /** On its way into the hole it does not stop for them: out there more keep coming. */
     private boolean blockVolley(Memory memory) {
-        return !(activity instanceof Pit) && volleys.block(memory);
+        return !(activity instanceof Pit) && !(activity instanceof Farm) && volleys.block(memory);
     }
 
     /** The bottom of the hole it heals in between two fights with blazes, or null. */
@@ -417,7 +417,7 @@ final class Brain {
     }
 
     private boolean holdsPlace() {
-        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds();
+        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds();
     }
 
     /** Somewhere new: stop and look around first. */
