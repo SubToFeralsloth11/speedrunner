@@ -88,10 +88,16 @@ public class SpawnTest implements FabricClientGameTest {
 
             command("damage Speedrunner 100");
             game.waitTicks(40);
-            check("a dead bot disappears", bots() == 0 && !onClientExists());
+            check("bot comes back after dying", bots() == 1 && bot(b -> b.isAlive() && b.getHealth() == 20));
+            command("damage Speedrunner 5");
+            game.waitTicks(5);
+            check("it can be hurt again after coming back", bot(b -> b.getHealth() < 20));
+            command("damage Speedrunner 100");
+            game.waitTicks(40);
+            check("it can die again, and come back again", bots() == 1 && bot(b -> b.isAlive() && b.getHealth() == 20));
             type("speedrunner");
             game.waitTicks(20);
-            check("bot comes back after dying", bots() == 1 && bot(b -> b.getHealth() == 20));
+            check("the player sees it alive", onClientExists() && game.computeOnClient(mc -> mc.level.players().stream().filter(p -> p != mc.player).allMatch(p -> p.deathTime == 0)));
             type("speedrunner remove");
             game.waitTicks(20);
             check("/speedrunner remove", bots() == 0 && !onClientExists());
