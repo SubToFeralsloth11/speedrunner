@@ -391,7 +391,7 @@ final class Strategy {
         // First the place to heal in, right where it fights.
         BlockPos near = memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
         if (near == null && known != null) near = known;
-        if (near != null && near.closerThan(brain.bot.blockPosition(), 7) && (brain.pit() == null || !brain.pit().closerThan(near, 4))) {
+        if (near != null && near.closerThan(brain.bot.blockPosition(), 9) && (brain.pit() == null || !brain.pit().closerThan(near, 4))) {
             Pit pit = Pit.beside(brain, near);
             if (pit != null) return pit;
         }
@@ -411,7 +411,7 @@ final class Strategy {
             return spawner.closerThan(at, 7) ? new Activities.Watch(brain, 30) : new Activities.Go(brain, new Goals.Near(spawner, 5), true, 2400, spawner);
         }
         if (known != null && !brain.isSkipped(known.asLong()) && brain.failures() < 3) {
-            if (!known.closerThan(at, 7)) return new Activities.Go(brain, new Goals.Near(known, 4), true, 2400, known);
+            if (!known.closerThan(at, 7)) return new Activities.Go(brain, new Goals.Near(known, brain.pit() == null ? 7 : 4), true, 2400, known);
             return new Activities.Watch(brain, 30);
         }
         BlockPos fortress = memory.findFortress(at, brain::isSkipped);

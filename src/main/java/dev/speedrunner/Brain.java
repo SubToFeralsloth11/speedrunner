@@ -75,7 +75,7 @@ final class Brain {
     private static final double CLOSE_BLAZE = 2.5;
     private static final int PEARL_COSTS = 6, PEARL_SPARES = 4, PEARL_FLIES = 40;
     private int pearlThrown = -PEARL_FLIES;
-    private static final int HOME_RANGE = 70, BACK_TO_PIT = 12, INTO_PIT = 14;
+    private static final int HOME_RANGE = 70, BACK_TO_PIT = 12, INTO_PIT = 14, NO_WAY_BACK = 7;
     private static final int LITTLE_AIR = 160, PLENTY_OF_AIR = 280;
 
     final BotPlayer bot;
@@ -429,6 +429,9 @@ final class Brain {
             activity = Pit.back(this);
             return false;
         }
+        // Without its hole yet, but nearly there: digging it is quicker than the way back, and safer.
+        BlockPos spawner = place(Landmarks.SPAWNER);
+        if (pit == null && spawner != null && spawner.closerThan(bot.blockPosition(), BACK_TO_PIT) && bot.getHealth() > NO_WAY_BACK) return false;
         // Every second it still burns costs another point.
         if (bot.getHealth() - bot.getRemainingFireTicks() / 20f < GO_HOME && portalThere.closerThan(bot.blockPosition(), HOME_RANGE)) {
             if (!goingHome) note("  goes home to heal, health " + Math.round(bot.getHealth()) + ", " + (bestFood() == null ? "no food left" : "has food") + ", " + (pit == null ? "no hole" : isSkipped(pit.asLong()) ? "gave up on its hole" : "hole " + pit.distManhattan(bot.blockPosition()) + " away"));
