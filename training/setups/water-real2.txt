@@ -1,0 +1,6 @@
+gamerule spawn_mobs false
+give Speedrunner stone_pickaxe
+give Speedrunner stone_pickaxe
+give Speedrunner cobblestone 40
+give Speedrunner bread 8
+tp Speedrunner 223.3 44 280.5

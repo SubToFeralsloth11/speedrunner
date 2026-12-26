@@ -3,6 +3,7 @@ package dev.speedrunner;
 import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.level.Level;
@@ -38,6 +39,7 @@ final class Walker implements Route.Tools {
     private static final int LONG_BRIDGE = 3, MOST_CLUTCH = 40;
 
     private GodBridge bridge;
+    private BlockPos noFooting;
     private boolean active, mayDig, bridges = true;
     private Vec3 spot;
     private int spotSince, lastGo, closestSince;
@@ -225,6 +227,7 @@ final class Walker implements Route.Tools {
             unknown = null;
             return false;
         }
+        if ((obstacle != null || next.place() && !pillar) && standInWater(memory, previous, next)) return true;
         if (obstacle != null) {
             legs.hold(previous.pos());
             Vec3 off = previous.pos().subtract(bot.position());
@@ -263,6 +266,16 @@ final class Walker implements Route.Tools {
             legs.lean(next.pos());
             check(hands.place(floor, Hands::isSpare, memory), next);
         }
+        return true;
+    }
+
+    /** Bobbing in deep water, digging takes forever and starts over with every bob, so it puts a block under its feet first. */
+    private boolean standInWater(Memory memory, Route.Step here, Route.Step next) {
+        BlockPos below = new BlockPos(here.x(), here.y() - 1, here.z());
+        if (next.y() < here.y() || bot.onGround() || below.equals(noFooting) || hands.spareBlocks() == 0 || bot.isEyeInFluid(FluidTags.WATER)) return false;
+        if (memory.kind(here.x(), here.y(), here.z()) != Cells.WATER || memory.kind(below.getX(), below.getY(), below.getZ()) != Cells.WATER) return false;
+        legs.hold(here.pos());
+        if (bot.getY() >= here.y() && hands.place(below, Hands::isSpare, memory) == Hands.Result.FAILED) noFooting = below;
         return true;
     }
 
