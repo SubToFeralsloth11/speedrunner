@@ -3,6 +3,7 @@ package dev.speedrunner;
 import it.unimi.dsi.fastutil.chars.Char2DoubleOpenHashMap;
 import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -16,7 +17,7 @@ import java.util.function.LongPredicate;
  * into the unknown; the bot then looks there and plans again with what it finds.
  */
 final class Route {
-    enum Move { WALK, GAP, SWIM }
+    enum Move { WALK, GAP, DROP, SWIM }
 
     /** Where a route should lead. */
     interface Goal {
@@ -35,6 +36,9 @@ final class Route {
 
         /** Above this height it may dig straight down without knowing what is below. */
         int gambleAbove();
+
+        /** How far it may fall because it can catch itself with water at the bottom. */
+        int clutchDrop();
     }
 
     /** One place to stand. A guess is a place that has not been seen yet. For some a floor has to be placed first. */
@@ -52,13 +56,13 @@ final class Route {
 
     private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000;
     /** Costs are in ticks. */
-    private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, NEAR_DANGER = 12,
+    private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, LONG_GAP = 14, CLUTCH = 45, LOOK_OVER = 40, NEAR_DANGER = 12,
             BRIDGE = 28, BRIDGE_ON = 2, PILLAR = 16, DIG_EXTRA = 5, GAMBLE = 1, DEEP_GAP = 70, DIG_WET = 120, UNDER_WATER = 60, GUESS_DIGGING = 9,
             LEDGE = 14, DEADLY_GAP = 300, DEADLY_BRIDGE = 60, DEADLY_BRIDGE_ON = 10;
     private static final double IMPOSSIBLE = 1e9;
     /** Falling farther than this hurts. */
     static final int SAFE_DROP = 3;
-    private static final int WATER_DROP = 16;
+    private static final int WATER_DROP = 16, LEAST_CLUTCH = 8;
     static final double STEP_HEIGHT = 0.6;
     static final double NO_FLOOR = Double.NaN;
     private static final int[][] WAYS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
@@ -290,16 +294,33 @@ final class Route {
     }
 
     private void drop(int node, Step from, int x, int z) {
-        for (int down = 2; down <= WATER_DROP; down++) {
+        int clutch = tools == null || unsteady(from) ? 0 : tools.clutchDrop();
+        for (int down = 2; down <= Math.max(WATER_DROP, clutch); down++) {
             byte passed = memory.kind(x, from.y - down + 1, z);
+            if (passed == Cells.UNKNOWN && clutch > 0 && down > SAFE_DROP) {
+                // From the edge it can look over and see how far it goes down.
+                add(new Step(x, from.y - down + 1, z, from.y - down + 1, Move.DROP, true, false), costs[node] + RUN + CLUTCH + LOOK_OVER, node);
+            }
             if (passed != Cells.OPEN) return;
             double floor = floor(memory, x, from.y - down, z);
             if (Double.isNaN(floor)) continue;
             if (from.floor - floor <= SAFE_DROP + 0.01 || memory.kind(x, from.y - down, z) == Cells.WATER) {
-                reach(node, from, x, from.y - down, z, floor, 1, DOWN * down);
+                if (down <= WATER_DROP) reach(node, from, x, from.y - down, z, floor, 1, DOWN * down);
+            } else if (down >= LEAST_CLUTCH && down <= clutch && holdsWater(x, from.y - down, z)) {
+                add(new Step(x, from.y - down, z, floor, Move.DROP, false, false), costs[node] + RUN + CLUTCH + DOWN * down, node);
             }
             return;
         }
+    }
+
+    private static boolean unsteady(Step from) {
+        return from.move == Move.SWIM || from.place;
+    }
+
+    /** Water has to stand on it, and it may drift a little on the way down. Leaves and slabs would soak it up. */
+    private boolean holdsWater(int x, int y, int z) {
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) if (memory.kind(x + dx, y - 1, z + dz) == Cells.DANGER || memory.kind(x + dx, y, z + dz) == Cells.DANGER) return false;
+        return memory.kind(x, y, z) == Cells.OPEN && memory.kind(x, y - 1, z) == Cells.SOLID && !Cells.state(memory.cell(x, y - 1, z)).hasProperty(BlockStateProperties.WATERLOGGED);
     }
 
     /** Assumes the floor carries on where nothing is known. */
@@ -317,14 +338,15 @@ final class Route {
     /** A running jump over a gap of one or two blocks. */
     private void jumpGap(int node, Step from, int dx, int dz) {
         if (from.move == Move.SWIM || from.place || blocked(from.x, from.y + 2, from.z)) return;
-        for (int far = 1; far <= 3; far++) {
+        for (int far = 1; far <= 4; far++) {
             int x = from.x + dx * far, z = from.z + dz * far;
             if (memory.kind(x, from.y, z) == Cells.UNKNOWN || !passable(x, from.y, z) || blocked(x, from.y + 2, z)) return;
             if (far == 1) continue;
             for (int y = from.y; y >= from.y - 1; y--) {
                 double floor = floor(memory, x, y, z);
                 if (Double.isNaN(floor) || memory.kind(x, y, z) == Cells.WATER) continue;
-                double cost = RUN * far + GAP + (deep(from.x + dx, from.y, from.z + dz) ? memory.perilous() ? DEADLY_GAP : DEEP_GAP : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
+                if (far == 4 && y == from.y - 1) break; // it flies over that
+                double cost = RUN * far + (far == 4 ? LONG_GAP : GAP) + (deep(from.x + dx, from.y, from.z + dz) ? memory.perilous() ? DEADLY_GAP : DEEP_GAP : 0) + (nearDanger(x, y, z) ? NEAR_DANGER : 0);
                 add(new Step(x, y, z, floor, Move.GAP, false, false), costs[node] + cost, node);
                 return;
             }

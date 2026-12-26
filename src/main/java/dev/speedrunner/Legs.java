@@ -16,7 +16,7 @@ final class Legs {
     private static final double LANDING_ROOM = 4.5;
     /** Going down this many steps from full speed is about how far it slides after letting go. */
     private static final double SLIDE = 2.5, HOP_DRIFT = 5;
-    private static final double RUN_UP = 1.3, LEAP_SPEED = 0.15;
+    private static final double RUN_UP = 1.3, LEAP_SPEED = 0.15, LONG_RUN_UP = 2.6, LONG_LEAP_SPEED = 0.24;
     private static final int ENOUGH_AIR = 180;
     private static final int STUCK_TICKS = 45;
     private static final double SNEAK_SPEED = 0.3;
@@ -129,6 +129,11 @@ final class Legs {
         return ticksWithoutProgress > STUCK_TICKS;
     }
 
+    private boolean longGap() {
+        Route.Step from = previousStep(), to = nextStep();
+        return from != null && to != null && Math.abs(to.x() - from.x()) + Math.abs(to.z() - from.z()) > 3;
+    }
+
     boolean crossingGap() {
         return !arrived() && route.get(next).move() == Route.Move.GAP;
     }
@@ -182,8 +187,13 @@ final class Legs {
             boolean overshoots = !gap && memory.perilous() && !bot.onGround() && !bot.isInWater()
                     && !Ground.safeBelow(memory, bot.position().add(bot.getDeltaMovement().multiply(HOP_DRIFT, 0, HOP_DRIFT)));
             if (overshoots) along = route.get(next).pos().subtract(bot.position().add(bot.getDeltaMovement().multiply(HOP_DRIFT, 0, HOP_DRIFT))).multiply(1, 0, 1).normalize();
-            pressTowards(along, gap || overshoots);
-            if (bot.onGround() && !bot.isInWater()) {
+            boolean drop = route.get(next).move() == Route.Move.DROP;
+            pressTowards(along, gap || overshoots || drop);
+            if (drop) {
+                // Slowly over the edge, and only once it looks down.
+                if (bot.getXRot() < 55 && length < 0.9) bot.zza = bot.xxa = 0;
+                ticksWithoutProgress = Math.min(ticksWithoutProgress, STUCK_TICKS - 20);
+            } else if (bot.onGround() && !bot.isInWater()) {
                 if (gap) {
                     jump = !backing && (readyToLeap(along) || bot.horizontalCollision);
                 } else if (aboutToFall(memory)) {
@@ -194,7 +204,7 @@ final class Legs {
                     jump = stepAhead(memory, along) || hop(memory, along, length);
                 }
             }
-            sprint = bot.zza > 0 && canSprint();
+            sprint = !drop && bot.zza > 0 && canSprint();
         }
         bot.setShiftKeyDown(sneak || lean != null);
         if (bot.isShiftKeyDown()) {
@@ -295,8 +305,8 @@ final class Legs {
         if (backing) {
             boolean room = Ground.safeBelow(memory, bot.position().add(along.scale(-0.7)))
                     && Ground.straight(memory, bot.position(), bot.position().add(along.scale(-0.7)), BODY, false);
-            if (past < -RUN_UP || !room) backing = false;
-        } else if (past > 0.2 && speed < LEAP_SPEED && ++runUps <= 3) {
+            if (past < -(longGap() ? LONG_RUN_UP : RUN_UP) || !room) backing = false;
+        } else if (past > 0.2 && speed < (longGap() ? LONG_LEAP_SPEED : LEAP_SPEED) && ++runUps <= 3) {
             backing = true;
         }
         return backing;

@@ -125,6 +125,7 @@ final class Brain {
     private int pluggingSince;
     private Shelter shelter;
     private BlockPos pit;
+    private Vec3 dropTo;
     private int huntingPlace;
     private boolean atHuntingPlace;
     /** Where it came out in the Nether. */
@@ -700,6 +701,10 @@ final class Brain {
         BlockHitResult ground = bot.level().clip(new ClipContext(feet, feet.add(0, -24, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, bot));
         double left = feet.y - ground.getLocation().y;
         if (ground.getType() != HitResult.Type.MISS && bot.fallDistance + left < WORTH_A_CLUTCH) return false;
+        if (dropTo != null) {
+            Vec3 off = dropTo.subtract(feet.add(bot.getDeltaMovement().scale(4))).multiply(1, 0, 1);
+            if (off.length() < 4 && off.length() > 0.1) walker.legs.stepOff(off.normalize());
+        }
         hands.lookAt(feet.add(0, -10, 0), 1);
         hands.select(Want.WATER_BUCKET.matches);
         BlockHitResult hit = hands.crosshair();
@@ -1042,6 +1047,11 @@ final class Brain {
 
     void ignore(UUID creature) {
         ignored.add(creature);
+    }
+
+    /** Where it is about to jump down to. */
+    void dropTo(Vec3 landing) {
+        dropTo = landing;
     }
 
     /** Something of its own is in this furnace now. */

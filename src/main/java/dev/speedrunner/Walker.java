@@ -35,7 +35,7 @@ final class Walker implements Route.Tools {
     private int stared, settling;
     private int nextPlan;
     /** From this many blocks on it is quicker than sneaking. */
-    private static final int LONG_BRIDGE = 3;
+    private static final int LONG_BRIDGE = 3, MOST_CLUTCH = 40;
 
     private GodBridge bridge;
     private boolean active, mayDig, bridges = true;
@@ -117,6 +117,12 @@ final class Walker implements Route.Tools {
         boolean canClutch = hands.count(Want.WATER_BUCKET.matches) > 0;
         int height = bot.brain().memory().isPractised() ? KNOWN_LAVA_HEIGHT : LAVA_HEIGHT;
         return canClutch && bot.level().dimension() != Level.NETHER && bot.getHealth() > SAFE_HEALTH ? height : Integer.MAX_VALUE;
+    }
+
+    @Override
+    public int clutchDrop() {
+        boolean fit = hands.count(Want.WATER_BUCKET.matches) > 0 && bot.getHealth() > SAFE_HEALTH && bot.getRemainingFireTicks() <= 0;
+        return fit && bot.level().dimension() != Level.NETHER ? MOST_CLUTCH : 0;
     }
 
     /** Has to be called every tick for as long as the bot should keep going. */
@@ -204,6 +210,13 @@ final class Walker implements Route.Tools {
         legs.hold(null);
         if (next == null || previous == null) return false;
         if (previous.pos().subtract(bot.position()).horizontalDistance() > 1.3) return false;
+        if (next.move() == Route.Move.DROP) {
+            // Looking down with the bucket in its hand before it steps off.
+            bot.brain().dropTo(next.pos());
+            hands.lookAt(next.pos(), 2);
+            hands.select(Want.WATER_BUCKET.matches);
+            return false;
+        }
         BlockPos obstacle = Route.obstacle(memory, previous, next);
         boolean pillar = next.place() && next.x() == previous.x() && next.z() == previous.z();
         if (obstacle != null && !mayDig) { // it turned out to be closed here
@@ -265,6 +278,7 @@ final class Walker implements Route.Tools {
             stared = 0;
             return;
         }
+        if (unknown.move() == Route.Move.DROP) legs.lean(unknown.pos()); // sneaking, it can lean out and see straight down
         if (memory.kind(unknown.x(), unknown.y(), unknown.z()) != Cells.UNKNOWN && memory.kind(unknown.x(), unknown.y() - 1, unknown.z()) != Cells.UNKNOWN) {
             nextPlan = 0;
             unknown = null;
