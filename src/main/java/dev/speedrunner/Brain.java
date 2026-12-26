@@ -369,7 +369,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || isBare() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && (activity instanceof Pit || !snowballs.tick(memory)) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || isBare() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -1130,6 +1130,10 @@ final class Brain {
     /** Fighting from its hole did not work, so for a while it goes out to them. */
     void noWindow() {
         noWindowUntil = bot.tickCount + NO_WINDOW_TICKS;
+    }
+
+    boolean throwSnowball() {
+        return snowballs.tick(memory());
     }
 
     boolean canFightFromPit() {

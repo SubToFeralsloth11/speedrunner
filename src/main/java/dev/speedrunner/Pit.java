@@ -208,6 +208,11 @@ final class Pit extends Activity {
         }
         boolean near = spot != null;
         if (near || target == null) lookedSince = brain.bot.tickCount;
+        // From farther away, in between their shots.
+        if (target != null && !near && !underFire() && brain.throwSnowball()) {
+            openSince = lookedSince = brain.bot.tickCount;
+            return State.BUSY;
+        }
         if (brain.bot.tickCount - lookedSince > LOOK_TICKS && !underFire() && brain.hands.spareBlocks() > 0) {
             peek = true;
             shutAt = 0;

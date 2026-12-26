@@ -1,0 +1,39 @@
+give Speedrunner stone_pickaxe
+give Speedrunner stone_pickaxe 2
+give Speedrunner oak_planks 12
+give Speedrunner stone_axe
+give Speedrunner cobblestone 128
+give Speedrunner cooked_beef 8
+give Speedrunner bread 4
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner snowball 16
+give Speedrunner shield
+item replace entity Speedrunner armor.chest with iron_chestplate
+item replace entity Speedrunner armor.legs with iron_leggings
+execute in minecraft:overworld run forceload add 220 450 235 465
+execute in minecraft:overworld run fill 223 62 456 228 68 460 stone
+execute in minecraft:overworld run fill 224 63 457 227 66 459 air
+execute in minecraft:overworld run fill 224 62 458 227 66 458 obsidian
+execute in minecraft:overworld run fill 225 63 458 226 65 458 air
+execute in minecraft:overworld run fill 225 63 456 226 67 456 air
+execute in minecraft:overworld run fill 225 62 456 226 62 456 stone
+execute in minecraft:overworld run fill 225 64 455 226 68 455 air
+execute in minecraft:overworld run fill 225 63 455 226 63 455 stone
+execute in minecraft:overworld run fill 225 65 454 226 69 454 air
+execute in minecraft:overworld run fill 225 64 454 226 64 454 stone
+execute in minecraft:overworld run fill 225 66 453 226 70 453 air
+execute in minecraft:overworld run fill 225 65 453 226 65 453 stone
+execute in minecraft:overworld run fill 225 67 452 226 71 452 air
+execute in minecraft:overworld run fill 225 66 452 226 66 452 stone
+execute in minecraft:overworld run fill 225 68 451 226 72 451 air
+execute in minecraft:overworld run fill 225 67 451 226 67 451 stone
+execute in minecraft:overworld run fill 225 69 450 226 73 450 air
+execute in minecraft:overworld run fill 225 68 450 226 68 450 stone
+execute in minecraft:overworld run setblock 225 63 458 fire
+tp Speedrunner 225.5 63 457.5
