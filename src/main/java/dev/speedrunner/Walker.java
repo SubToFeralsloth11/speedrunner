@@ -42,7 +42,7 @@ final class Walker implements Route.Tools {
     private BlockPos noFooting;
     private boolean active, mayDig, bridges = true;
     private Vec3 spot;
-    private int spotSince, lastGo, closestSince;
+    private int spotSince, lastGo, closestSince, broken;
     private Route.Goal closestTo;
     private double closest;
     /** Ticks on the same spot after which it is not getting there. */
@@ -150,6 +150,10 @@ final class Walker implements Route.Tools {
             spot = bot.position();
             spotSince = bot.tickCount;
         }
+        if (hands.broken() != broken) {
+            broken = hands.broken();
+            spotSince = bot.tickCount;
+        }
         double left = goal.ticksFrom(bot.getBlockX(), bot.getBlockY(), bot.getBlockZ());
         if (!goal.equals(closestTo) || left < closest - 5) {
             closestTo = goal;
@@ -164,7 +168,7 @@ final class Walker implements Route.Tools {
             nextPlan = 0;
             legs.stop();
         }
-        if (bot.tickCount - spotSince > NOWHERE || bot.tickCount - closestSince > NO_CLOSER) {
+        if (!hands.isGettingThrough() && (bot.tickCount - spotSince > NOWHERE || bot.tickCount - closestSince > NO_CLOSER)) {
             closestTo = null;
             for (Route.Step step : new Route.Step[] {legs.nextStep(), unknown}) if (step != null) avoid.put(step.key(), bot.tickCount + AVOID_TICKS);
             legs.stop();

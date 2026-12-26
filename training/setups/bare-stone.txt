@@ -1,0 +1,6 @@
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 225 210 275 250
+execute in minecraft:overworld run fill 232 20 212 252 45 232 stone
+execute in minecraft:overworld run fill 242 28 222 242 29 222 air
+give Speedrunner red_bed
+tp Speedrunner 242.5 28 222.5

@@ -12,7 +12,8 @@ abstract class Activity {
     }
 
     final State run() {
-        return ++ticks > limit() ? State.FAILED : tick();
+        if (!brain.hands.isDiggingBareHanded()) ticks++;
+        return ticks > limit() ? State.FAILED : tick();
     }
 
     final int ticks() {

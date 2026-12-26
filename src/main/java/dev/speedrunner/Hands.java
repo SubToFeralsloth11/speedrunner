@@ -53,6 +53,7 @@ final class Hands {
     private double slack;
     private BlockPos digging;
     private float progress;
+    private int broken;
     private boolean dugThisTick;
     private int pause, misses;
     private BlockPos lastTarget;
@@ -92,6 +93,20 @@ final class Hands {
     }
 
     /** For finding out why digging takes long. */
+    /** Without the right tool a single block takes very long, but it is getting there. */
+    boolean isGettingThrough() {
+        return digging != null && progress > 0.25;
+    }
+
+    /** Through rock without a pickaxe, which takes many times as long as anything planned for. */
+    boolean isDiggingBareHanded() {
+        return digging != null && progress > 0.05 && bot.level().getBlockState(digging).requiresCorrectToolForDrops() && !bot.hasCorrectToolForDrops(bot.level().getBlockState(digging));
+    }
+
+    int broken() {
+        return broken;
+    }
+
     String describe() {
         return digging == null ? "not digging" : String.format("digging %s, %.2f done, holding %s", digging.toShortString(), progress, bot.getMainHandItem());
     }
@@ -190,6 +205,7 @@ final class Hands {
         action(Action.STOP_DESTROY_BLOCK, side);
         if (level.getBlockState(pos) == state) return; // the server does not agree yet
         digging = null;
+        broken++;
         pause = progress > 1.9 && state.getDestroyProgress(bot, level, pos) >= 1 ? 0 : DIG_PAUSE;
     }
 
