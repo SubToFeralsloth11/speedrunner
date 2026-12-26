@@ -22,13 +22,15 @@ final class Pit extends Activity {
     private int openSince;
     /** A blaze only comes closer right after it lost sight of its target: so it shuts the window for this long when none is in reach. */
     private static final int SHUT_TICKS = 9, LOOK_TICKS = 8;
-    private static final double IN_REACH = 3.4;
     private boolean peek;
     private int shutAt, lookedSince;
     private static final int CALM_TICKS = 30, RODS = 6, RODS_LAST = 4000;
     private static final double CALM = 9;
     private static final float FIT = 17;
-    private int rodsSince, calmTicks;
+    private int rodsSince, calmTicks, closingSince, underFireTicks;
+    /** A blaze glows for this long before its first shot. */
+    private static final int GLOWS_BEFORE = 48, MOST_WAITING = 90;
+    private final java.util.Map<java.util.UUID, Integer> glowing = new java.util.HashMap<>();
 
     private Pit(Brain brain, BlockPos bottom) {
         this(brain, bottom, false);
@@ -95,7 +97,7 @@ final class Pit extends Activity {
             inside = true;
             brain.walker.legs.stay(Vec3.atBottomCenterOf(bottom));
             BlockPos hole = hole();
-            if (hole != null) return ticks() > GETTING_IN ? State.FAILED : close(hole);
+            if (hole != null) return ticks() - closingSince > GETTING_IN ? State.FAILED : closingSince > 0 && underFire() ? shield() : close(hole);
             in = true;
             brain.pit(bottom);
             brain.note("  in its hole");
@@ -145,6 +147,12 @@ final class Pit extends Activity {
             if (away > 1 && brain.memory().kind(pos.relative(window.getOpposite()).getX(), pos.getY(), pos.relative(window.getOpposite()).getZ()) == Cells.OPEN && opened(away)) break;
             return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? noUse() : State.BUSY;
         }
+        // The lower half as well: then they come right up to it, and the rods land in front of its feet.
+        for (int away = 1; away < WINDOW_DEPTH; away++) {
+            BlockPos low = bottom.relative(window, away);
+            if (isFull(bottom.above().relative(window, away)) || !isFull(low.below())) break;
+            if (isFull(low)) return brain.hands.dig(low, brain.memory()) == Hands.Result.FAILED ? noUse() : State.BUSY;
+        }
         brain.note("  opens a window " + window);
         openSince = brain.bot.tickCount;
         return State.BUSY;
@@ -167,6 +175,7 @@ final class Pit extends Activity {
         if (brain.bot.getHealth() < CLOSE_BELOW) {
             openSince = 0;
             in = false; // closes it, eats and heals
+            closingSince = ticks();
             brain.note("  closes the window, health " + Math.round(brain.bot.getHealth()));
             return State.BUSY;
         }
@@ -189,16 +198,24 @@ final class Pit extends Activity {
             brain.note("  nobody comes to the window");
             return rods > 0 ? State.DONE : noUse();
         }
-        boolean near = target != null && brain.bot.getEyePosition().distanceTo(target.getBoundingBox().getCenter()) < IN_REACH;
+        Vec3 spot = null;
+        for (LivingEntity body : brain.bot.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Blaze.class, brain.bot.getBoundingBox().inflate(4), LivingEntity::isAlive)) {
+            Vec3 part = visiblePart(body);
+            // The one that is hurt most goes first.
+            if (part == null || spot != null && body.getHealth() >= target.getHealth()) continue;
+            spot = part;
+            target = body;
+        }
+        boolean near = spot != null;
         if (near || target == null) lookedSince = brain.bot.tickCount;
-        if (brain.bot.tickCount - lookedSince > LOOK_TICKS && brain.hands.spareBlocks() > 0) {
+        if (brain.bot.tickCount - lookedSince > LOOK_TICKS && !underFire() && brain.hands.spareBlocks() > 0) {
             peek = true;
             shutAt = 0;
             return State.BUSY;
         }
         if (target != null) {
             brain.hands.select(Want::isWeapon);
-            brain.hands.lookAt(target.getBoundingBox().getCenter(), 2);
+            brain.hands.lookAt(spot != null ? spot : target.getBoundingBox().getCenter(), 1);
             if (brain.fighter.strike(target)) {
                 openSince = brain.bot.tickCount;
                 return State.BUSY;
@@ -208,6 +225,19 @@ final class Pit extends Activity {
         }
         brain.hands.block();
         return State.BUSY;
+    }
+
+    /** The closest part of it that is within reach and not behind the edge of the window. */
+    private Vec3 visiblePart(LivingEntity body) {
+        Vec3 eye = brain.bot.getEyePosition(), best = null;
+        AABB box = body.getBoundingBox().deflate(0.08);
+        for (int x = 0; x <= 2; x++) for (int y = 0; y <= 4; y++) for (int z = 0; z <= 2; z++) {
+            Vec3 part = new Vec3(box.minX + box.getXsize() * x / 2, box.minY + box.getYsize() * y / 4, box.minZ + box.getZsize() * z / 2);
+            double distance = part.distanceTo(eye);
+            if (distance > Hands.HIT_REACH - 0.1 || best != null && distance >= best.distanceTo(eye)) continue;
+            if (brain.bot.level().clip(new net.minecraft.world.level.ClipContext(eye, part, net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, brain.bot)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) best = part;
+        }
+        return best;
     }
 
     /** They cannot see it now, and come. */
@@ -221,6 +251,25 @@ final class Pit extends Activity {
         if (isFull(pos)) return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? noUse() : State.BUSY;
         peek = false;
         lookedSince = brain.bot.tickCount;
+        return State.BUSY;
+    }
+
+    /** Shots are coming or about to: no time to put the shield down. After a while it has to risk it. */
+    private boolean underFire() {
+        boolean fire = false;
+        for (var blaze : brain.bot.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Blaze.class, brain.bot.getBoundingBox().inflate(16), LivingEntity::isAlive)) {
+            if (!blaze.isOnFire() || !brain.bot.hasLineOfSight(blaze)) glowing.remove(blaze.getUUID());
+            else fire |= brain.bot.tickCount - glowing.computeIfAbsent(blaze.getUUID(), id -> brain.bot.tickCount) > GLOWS_BEFORE;
+        }
+        fire |= !brain.bot.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.hurtingprojectile.SmallFireball.class, brain.bot.getBoundingBox().inflate(6)).isEmpty();
+        underFireTicks = fire ? underFireTicks + 1 : 0;
+        return fire && underFireTicks < MOST_WAITING;
+    }
+
+    private State shield() {
+        Vec3 eye = brain.bot.getEyePosition();
+        brain.hands.lookAt(eye.add(Vec3.atLowerCornerOf(window.getUnitVec3i()).scale(4)), 3);
+        brain.hands.block();
         return State.BUSY;
     }
 
