@@ -200,13 +200,10 @@ final class Casting {
 
         @Override
         void failed() {
-            ServerLevel level = brain.bot.level();
-            StringBuilder state = new StringBuilder("  NOT LIT: holds " + brain.bot.getMainHandItem() + ", from " + brain.bot.position() + ", aims " + brain.hands.crosshair().getBlockPos().toShortString() + " " + brain.hands.crosshair().getDirection()
-                + ", threshold " + site.threshold().toShortString() + ", inside");
-            for (BlockPos pos : site.inside()) state.append(' ').append(pos.toShortString()).append('=').append(level.getBlockState(pos).getBlock().getDescriptionId());
-            state.append(", frame");
-            for (PortalSite.Cast cast : site.casts()) if (!level.getBlockState(cast.block()).is(Blocks.OBSIDIAN)) state.append(' ').append(cast.block().toShortString()).append('=').append(level.getBlockState(cast.block()).getBlock().getDescriptionId());
-            brain.note(state.toString());
+            if (++site.failures < TRIES) return;
+            // It cannot get back to it, or it does not light, so it builds another one.
+            brain.skip(site.stand);
+            brain.portal(null);
         }
 
         @Override
@@ -235,7 +232,8 @@ final class Casting {
             // Just come out of it, it has to leave it for a moment before it works again.
             if (bot.isOnPortalCooldown()) return brain.walker.go(new Goals.At(site.stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             Vec3 inside = Vec3.atBottomCenterOf(site.inside().getFirst()), way = inside.subtract(bot.position()).multiply(1, 0, 1);
-            if (way.length() > 4) return brain.walker.go(new Goals.At(site.stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+            // From right above it, it has to get down there first.
+            if (way.length() > 4 || Math.abs(inside.y - bot.getY()) > 1.2) return brain.walker.go(new Goals.At(site.stand), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
             brain.hands.lookAt(inside.add(0, 1.4, 0).add(Vec3.atLowerCornerOf(site.ahead.getUnitVec3i())), 6);
             if (way.length() > 0.25) brain.walker.legs.stepOff(way.normalize());
             return State.BUSY; // it is over once it is somewhere else
