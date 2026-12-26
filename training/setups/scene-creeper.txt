@@ -1,0 +1,13 @@
+# staged
+gamerule spawn_mobs false
+execute in minecraft:overworld run forceload add 410 -670 500 -610
+fill 424 118 -654 462 120 -626 grass_block
+fill 424 121 -654 462 135 -626 air
+fill 428 124 -652 432 126 -648 oak_leaves[persistent=true]
+fill 430 121 -650 430 125 -650 oak_log
+fill 453 124 -632 457 126 -628 oak_leaves[persistent=true]
+fill 455 121 -630 455 125 -630 oak_log
+give Speedrunner stone_axe
+give Speedrunner shield
+tp Speedrunner 436.5 121 -639.5 -90 5
+after 1 summon creeper 446 121 -640
