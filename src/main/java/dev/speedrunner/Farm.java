@@ -26,11 +26,12 @@ final class Farm extends Activity {
     /** To the right when looking in from the stairs, and away from the stairs. */
     private final Direction right, back;
     private final BlockPos stand;
-    private static final int SAFE_TICKS = 110;
+    private static final int SAFE_TICKS = 110, FULL_TICKS = 2200;
+    private static final double IN_THE_WAY = 3;
     private static final float FIT = 16, HURT = 9, SHUT = 12;
     private final java.util.Set<java.util.UUID> known = new java.util.HashSet<>();
     private int alone, lastWave = -SAFE_TICKS;
-    private boolean there, out, built, shut;
+    private boolean there, out, built, shut, ahead, frontDone;
     private final java.util.Set<BlockPos> hard = new java.util.HashSet<>();
 
     /** Null when this is not the usual platform, with walls on three sides and stairs on the fourth. */
@@ -63,8 +64,19 @@ final class Farm extends Activity {
     private List<BlockPos> cover() {
         List<BlockPos> all = new ArrayList<>();
         for (int[] at : new int[][] {{-2, 1, -1}, {-1, 1, -1}, {-2, -1, -1}, {-1, -1, -2}, {-1, -1, 0}, {1, 1, -2}, {0, 1, -2}, {-1, 1, -2}, {0, 1, -1}, {-2, 1, 0},
-                {0, 1, 2}, {0, 1, 1}, {0, 1, 0}, {-1, 1, 0}, {-1, 1, 2}, {-1, 1, 1}, {-2, 1, 1}, {-2, 1, 2}, {1, 0, -3}, {0, 0, -3}, {-1, 0, -3}}) all.add(at(at[0], at[1], at[2]));
+                {0, 1, 2}, {0, 1, 1}, {0, 1, 0}, {-1, 1, 0}, {-1, 1, 2}, {-1, 1, 1}, {-2, 1, 1}, {-2, 1, 2}}) all.add(at(at[0], at[1], at[2]));
         return all;
+    }
+
+    /** Over the wall at the stairs, where most of those that end up outside would appear. It steps out there for it, under what it puts down. */
+    private List<BlockPos> front() {
+        List<BlockPos> all = new ArrayList<>();
+        for (int side : new int[] {-2, -1, 0, 2, 1}) all.add(at(side, 1, -3));
+        return all;
+    }
+
+    private List<BlockPos> sill() {
+        return List.of(at(1, 0, -3), at(0, 0, -3), at(-1, 0, -3));
     }
 
     /** The way to the rods, under the roof. It is open while it is out there. */
@@ -81,6 +93,8 @@ final class Farm extends Activity {
 
     private List<BlockPos> plan() {
         List<BlockPos> all = cover();
+        all.addAll(front());
+        all.addAll(sill());
         all.addAll(way());
         all.addAll(roof());
         return all;
@@ -129,7 +143,7 @@ final class Farm extends Activity {
         }
         BlockPos at = brain.bot.blockPosition();
         there = at.equals(stand) && isFull(stand.below());
-        boolean below = there || at.equals(at(0, -1, -1)) || at.equals(at(1, -1, -1));
+        boolean below = there || at.equals(at(0, -1, -1)) || at.equals(at(1, -1, -1)) || at.equals(at(-1, -1, -2)) || at.equals(at(-1, -1, -3)) || at.equals(at(0, -1, -3)) || at.equals(at(1, -1, -3));
         if (!below) {
             out = false;
             return getIn();
@@ -137,18 +151,28 @@ final class Farm extends Activity {
         alone = inside.isEmpty() ? alone + 1 : 0;
         boolean fit = brain.bot.getHealth() >= (out ? HURT : FIT);
         List<ItemEntity> rods = level.getEntitiesOfClass(ItemEntity.class, chamber().inflate(1.2), item -> Want.BLAZE_ROD.matches.test(item.getItem()));
-        if (!there && spot != null && fit) {
+        if (!there && spot != null && target.distanceTo(brain.bot) < IN_THE_WAY) {
             // Out there with one of them it is one against one, and that is over after three hits.
             brain.walker.legs.stay(brain.bot.position());
             return hit(target, spot);
         }
-        BlockPos cover = there ? next(cover()) : null, roof = next(roof());
+        BlockPos cover = there ? next(cover()) : null, roof = next(roof()), front = next(front());
+        if (!there && !ahead) cover = null;
+        if (front == null && there && cover == null) cover = next(sill());
+        // The front comes first, and once.
+        if (there && fit && front != null && cover == null && !frontDone) ahead = true;
+        if (ahead) {
+            if (front != null && brain.bot.getHealth() >= HURT) return goAhead(front);
+            ahead = false;
+            frontDone = true;
+        }
         // Right after a wave the next one takes at least ten seconds.
-        if (!out) out = there && fit && cover == null && inside.isEmpty() && (roof != null || alone > LINGER && !rods.isEmpty() && ticks() - lastWave < SAFE_TICKS);
+        if (!out) out = there && fit && cover == null && (front == null || frontDone) && inside.isEmpty() && (roof != null || alone > LINGER && !rods.isEmpty() && ticks() - lastWave < SAFE_TICKS);
         if (out && fit && inside.isEmpty() && (roof != null || !rods.isEmpty())) return goOut(roof, rods);
         out = false;
         if (!there) {
-            walk(Vec3.atBottomCenterOf(stand));
+            boolean round = at.equals(at(0, -1, -3)) || at.equals(at(1, -1, -3));
+            walk(Vec3.atBottomCenterOf(round ? at(-1, -1, -3) : stand));
             return State.BUSY;
         }
         return watch(cover, target, spot);
@@ -159,7 +183,9 @@ final class Farm extends Activity {
      * put down the rest, and shuts it again to heal. A blaze that sees it takes three seconds before it shoots.
      */
     private State coverUp(BlockPos next, LivingEntity target, Vec3 spot) {
-        for (BlockPos over : new BlockPos[] {at(-2, 1, -1), at(-1, 1, -1)}) if (!isFull(over) && !hard.contains(over)) return put(over);
+        for (BlockPos over : new BlockPos[] {at(-2, 1, -1), at(-1, 1, -1)}) {
+            if (!isFull(over) && !hard.contains(over) && brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(over), body -> body != brain.bot && body.isAlive()).isEmpty()) return put(over);
+        }
         float health = brain.bot.getHealth();
         if (health < SHUT) shut = true;
         if (health >= FIT + 2 || brain.bestFood() == null && brain.bot.getFoodData().getFoodLevel() < 18) shut = false;
@@ -183,6 +209,10 @@ final class Farm extends Activity {
         if (isFull(side)) return brain.hands.dig(side, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         if (spot != null && brain.bot.getAttackStrengthScale(0.5f) > 0.92) return hit(target, spot);
         return put(next);
+    }
+
+    private boolean roofed() {
+        return next(roof()) == null;
     }
 
     /** The side of its shelter through which it sees where this block goes. */
@@ -264,15 +294,47 @@ final class Farm extends Activity {
         // As close to the gap as it gets, to reach all of the room.
         Vec3 press = (isFull(at(0, -1, -1)) && isFull(at(-1, 1, -1)) && off.dot(aside) < 0.18 ? aside : Vec3.ZERO).add(Vec3.atLowerCornerOf(back.getUnitVec3i()).scale(Math.abs(sideways) > 0.08 ? -Math.signum(sideways) * 0.6 : 0));
         brain.walker.legs.slide(press.lengthSqr() > 0 ? press.normalize() : Vec3.ZERO);
+        // One that followed it in here has to go first: there is no room for a block where it is.
+        if (way != null && spot != null && target.hasLineOfSight(brain.bot)) return hit(target, spot);
         if (way != null) return put(way);
         if (cover != null) return coverUp(cover, target, spot);
+        if (!built) lastWave = ticks();
         built = true;
+        // No new ones for this long: the ones that ended up outside are too many, and the spawner waits for them to go.
+        if (roofed() && ticks() - lastWave > FULL_TICKS && spot == null && brain.bot.getHealth() >= FIT) {
+            brain.note("  nothing comes out of the spawner any more");
+            brain.strategy().leaveSpawner(spawner);
+            return State.DONE;
+        }
         if (isFull(at(0, 0, -1))) return brain.hands.dig(at(0, 0, -1), brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         if (spot != null) return hit(target, spot);
         if (eat()) return State.BUSY;
         brain.hands.select(Want::isWeapon);
         brain.hands.lookAt(Vec3.atCenterOf(at(1, 0, -1)), 3);
         return State.BUSY;
+    }
+
+    /** Out to the top of the stairs, along under the floor. */
+    private State goAhead(BlockPos next) {
+        BlockPos end = at(-1, -1, -3);
+        for (BlockPos pos : new BlockPos[] {at(-1, 0, -2), at(-1, -1, -2), end, end.above()}) {
+            if (!isFull(pos)) continue;
+            brain.walker.legs.stay(brain.bot.position());
+            return brain.hands.dig(pos, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
+        }
+        // The far half it only sees from the other end.
+        boolean far = next.equals(at(1, 1, -3)) || next.equals(at(2, 1, -3)), out = isAtTheStairs();
+        Vec3 place = Vec3.atBottomCenterOf(far && out ? at(1, -1, -3) : end), way = place.subtract(brain.bot.position()).multiply(1, 0, 1);
+        if (way.length() > 0.3) {
+            walk(place);
+            return State.BUSY;
+        }
+        brain.walker.legs.slide(Vec3.ZERO);
+        return put(next);
+    }
+
+    private boolean isAtTheStairs() {
+        return Vec3.atBottomCenterOf(at(0, -1, -3)).subtract(brain.bot.position()).dot(Vec3.atLowerCornerOf(back.getUnitVec3i())) > -0.3;
     }
 
     /** Digs along under the low roof, which stays shut, and finishes the high one or picks up the rods. */
@@ -308,7 +370,9 @@ final class Farm extends Activity {
     private State hit(LivingEntity target, Vec3 spot) {
         brain.hands.select(Want::isWeapon);
         brain.hands.lookAt(spot, 1);
-        brain.fighter.strike(target);
+        if (brain.fighter.strike(target)) return State.BUSY;
+        // One that sees it hits back. In between its own blows it is behind the shield.
+        if (brain.bot.getAttackStrengthScale(0.5f) < 0.75 && target.hasLineOfSight(brain.bot)) brain.hands.block();
         return State.BUSY;
     }
 
@@ -340,5 +404,45 @@ final class Farm extends Activity {
     @Override
     public String toString() {
         return built ? "fight blazes in their cage" : "build a cage for blazes";
+    }
+}
+
+/** Monsters disappear after a while when nobody is within 32 blocks of them. It waits for that, closed in. */
+final class StayAway extends Activity {
+    private static final double FAR = 42;
+    private static final int LONG_ENOUGH = 2600;
+
+    private final BlockPos from;
+    private int away;
+
+    StayAway(Brain brain, BlockPos from) {
+        super(brain);
+        this.from = from;
+        away = brain.strategy().away;
+    }
+
+    @Override
+    int limit() {
+        return 9000;
+    }
+
+    @Override
+    State tick() {
+        boolean far = !from.closerToCenterThan(brain.bot.position(), FAR - 5);
+        if (!far || away == 0) {
+            Walker.Result result = brain.walker.go(new Goals.Away(Vec3.atCenterOf(from), FAR), true, brain.memory());
+            if (result == Walker.Result.BLOCKED) return State.FAILED;
+            if (result == Walker.Result.MOVING) return State.BUSY;
+        }
+        brain.strategy().away = ++away;
+        if (!brain.closeIn(brain.memory(), Vec3.atCenterOf(from))) brain.walker.legs.stay(Vec3.atBottomCenterOf(brain.bot.blockPosition()));
+        if (away <= LONG_ENOUGH) return State.BUSY;
+        brain.strategy().leaveSpawner(null);
+        return State.DONE;
+    }
+
+    @Override
+    public String toString() {
+        return "stay away until the blazes are gone";
     }
 }

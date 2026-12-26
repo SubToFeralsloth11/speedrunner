@@ -49,7 +49,9 @@ final class Strategy {
     private static final double LEFT_BEHIND = 48;
 
     private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, DUSK = 10800;
-    private BlockPos camp;
+    private BlockPos camp, leaving;
+    /** How long it has waited there. */
+    int away;
     private int sleepAfter;
 
     private static final int MOST_FETCHES = 60, MOST_BARE_TRIPS = 2, OWN_PORTAL_RANGE = 700;
@@ -213,6 +215,11 @@ final class Strategy {
         if (brain.count(Want.BED) > 0) return SetSpawn.camp(brain);
         // Running to one through the dark once is better than staying out there all night.
         return bed != null && bed.closerThan(at, BED_RANGE) && at.getY() > brain.surfaceHeight() - DEEP ? new Sleep(brain, bed) : null;
+    }
+
+    void leaveSpawner(BlockPos spawner) {
+        leaving = spawner;
+        away = 0;
     }
 
     void camp(BlockPos bed) {
@@ -453,6 +460,8 @@ final class Strategy {
         if (!hasTool(Want.STONE_PICKAXE)) return obtain(Want.STONE_PICKAXE, 1);
         BlockPos known = brain.place(Landmarks.SPAWNER);
         BlockPos cage = known != null ? known : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
+        if (leaving != null && brain.failures() < 3) return new StayAway(brain, leaving);
+        leaving = null;
         if (cage != null && cage.closerThan(brain.bot.blockPosition(), 9)) {
             Farm farm = Farm.around(brain, cage);
             if (farm != null && brain.hands.spareBlocks() >= farm.missing() + 8) {
