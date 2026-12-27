@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
  */
 final class Perch extends Activity {
     static final int BLOCKS = 8, HEIGHT = 4;
-    private static final int SEARCH = 10, MOST_TICKS = 6000, CLIMBING = 200, NOBODY = 160, NONE_COMES = 900, CALM = 700, GONE = 60, SHOT_LATELY = 60;
+    private static final int SEARCH = 16, MOST_TICKS = 6000, CLIMBING = 200, NOBODY = 160, NONE_COMES = 900, CALM = 700, GONE = 60, SHOT_LATELY = 60;
     private static final double SEEN_FROM = 56;
     private static final float HEALED = 17;
 
@@ -82,7 +82,8 @@ final class Perch extends Activity {
     }
 
     private boolean isOver() {
-        BlockPos at = brain.bot.blockPosition();
+        // A path is a little lower than a whole block.
+        BlockPos at = BlockPos.containing(brain.bot.position().add(0, 0.2, 0));
         return at.getX() == ground.getX() && at.getZ() == ground.getZ() && at.getY() >= ground.getY();
     }
 
@@ -95,12 +96,16 @@ final class Perch extends Activity {
     State tick() {
         if (up) return isOver() && brain.bot.getY() > ground.getY() + HEIGHT - 0.6 ? hunt() : State.DONE;
         if (ticks() > CLIMBING + 400) return State.FAILED;
-        if (!isOver()) return brain.walker.go(new Goals.At(ground), false, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
+        if (!isOver()) return brain.walker.go(new Goals.At(ground), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
         return climb();
     }
 
     private State climb() {
         brain.walker.legs.stay(Vec3.atBottomCenterOf(ground));
+        // A fungus or a sprout that no block fits into.
+        BlockPos feet = brain.bot.blockPosition();
+        var plant = brain.bot.level().getBlockState(feet);
+        if (brain.bot.onGround() && !plant.canBeReplaced() && !isFull(feet)) return brain.hands.dig(feet, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         if (brain.bot.onGround()) {
             if (brain.bot.blockPosition().getY() >= ground.getY() + HEIGHT) {
                 up = true;

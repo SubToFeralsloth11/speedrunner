@@ -603,6 +603,12 @@ final class Strategy {
             if (axes != null && (brain.count(Want::isWeapon) == 0 || brain.failures() < 2)) return axes;
             Perch perch = brain.goesRound() ? Perch.near(brain) : null;
             if (perch != null) return perch;
+            if (brain.goesRound()) {
+                // Putting up a roof takes too long with them around. Somewhere on its way there is a better place.
+                brain.huntElsewhere();
+                BlockPos next = brain.landmark();
+                if (next != null) return new Activities.Go(brain, new Goals.Near(next, 8), true, 3600);
+            }
             Shelter shelter = Shelter.near(brain);
             if (shelter != null) return shelter;
             brain.note("  sees " + close + " endermen, but there is no place for a roof");
