@@ -342,16 +342,6 @@ final class Brain {
         atHuntingPlace = false;
     }
 
-    /** Whether it knows enough places with endermen to go round them, instead of waiting at one. */
-    boolean goesRound() {
-        return landmarks.count(Landmarks.WARPED) > 5;
-    }
-
-    /** Sees an enderman from here: this is as good a place as the one it was going to. */
-    void huntHere() {
-        atHuntingPlace = true;
-    }
-
     /** Where it knows this to be, or null. */
     BlockPos place(String landmark) {
         return landmarks.find(landmark, 0);

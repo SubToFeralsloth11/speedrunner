@@ -49,7 +49,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, STARE_RANGE = 44, LEVEL = 30, TOWER_PICKAXES = 4, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, LEVEL = 30, TOWER_PICKAXES = 4, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -563,14 +563,6 @@ final class Strategy {
         } : null;
     }
 
-    /** One that is not angry yet, and close enough to make it that. */
-    private boolean seesEnderman() {
-        for (Memory.Sighting sighting : brain.memory().creatures().values()) {
-            if (sighting.type() == EntityTypes.ENDERMAN && sighting.pos().distanceTo(brain.bot.position()) < STARE_RANGE && brain.visible(sighting) != null) return true;
-        }
-        return false;
-    }
-
     /** The next step towards having this many ender pearls. */
     Activity towardsPearls(int count) {
         if (brain.count(Want.ENDER_PEARL) >= count) return null;
@@ -579,7 +571,6 @@ final class Strategy {
         if (pickUp != null) return pickUp;
         long close = memory.creatures().values().stream().filter(sighting -> sighting.type() == EntityTypes.ENDERMAN && sighting.pos().distanceTo(brain.bot.position()) < ENDERMEN_RANGE
                 && brain.bot.level().getGameTime() - sighting.tick() < SEEN_LATELY).count();
-        if (brain.goesRound() && brain.reached("at the " + Landmarks.WARPED) && brain.landmark() != null && seesEnderman()) brain.huntHere();
         // Where it knows there are always some, it does not have to see them first.
         boolean there = brain.knows(Landmarks.WARPED) && brain.landmark() == null;
         BlockPos place = brain.landmark();
@@ -587,13 +578,7 @@ final class Strategy {
         if (place != null) {
             boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), brain.reached("at the " + Landmarks.WARPED) ? BACK_TO_PLACE : CLOSE_TO_PLACE);
             // It knows the way: through the rock where that is in between, which is safer than out in the open as well.
-            return near || brain.failures() == 0 ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) {
-                @Override
-                State tick() {
-                    boolean found = brain.goesRound() && brain.reached("at the " + Landmarks.WARPED) && brain.bot.onGround() && seesEnderman();
-                    return found ? State.DONE : super.tick();
-                }
-            } : new Activities.Explore(brain, null, true);
+            return near || brain.failures() == 0 ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, true);
         }
         if (close > 0 || there && (brain.shelter() == null || !brain.shelter().isGood()) || brain.shelter() != null && brain.shelter().isGood()) {
             Activity blocks = obtain(Want.COBBLE, Math.min(Shelter.BLOCKS, brain.count(Want.COBBLE) + Shelter.BLOCKS - brain.hands.spareBlocks()));

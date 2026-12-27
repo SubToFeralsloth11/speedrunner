@@ -58,10 +58,6 @@ final class Landmarks {
         return avoid.contains(pos);
     }
 
-    int count(String name) {
-        return places.getOrDefault(name, List.of()).size();
-    }
-
     /** Null when it does not know. With more than one, this goes round them. */
     BlockPos find(String name, int turn) {
         List<BlockPos> known = places.get(name);

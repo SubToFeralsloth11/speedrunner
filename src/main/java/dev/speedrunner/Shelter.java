@@ -20,7 +20,7 @@ final class Shelter extends Activity {
     static final int BLOCKS = 14;
     private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 1600, NONE_COMES = 2600, NOBODY_SOON = 200, NONE_COMES_SOON = 500, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 1600, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17;
@@ -256,9 +256,9 @@ final class Shelter extends Activity {
         if (next != null && angry < AT_ONCE && !hurt) brain.hands.lookAt(next.getEyePosition(), 0.2);
         else brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation(4, (ticks() - since) * 4)), 8);
         // One that teleported away comes back as long as it is angry.
-        if (ticks() - lastAngry < CALM && ticks() - lastClose < (brain.goesRound() ? NONE_COMES_SOON : NONE_COMES)) return State.BUSY;
+        if (ticks() - lastAngry < CALM && ticks() - lastClose < NONE_COMES) return State.BUSY;
         // It may see some that cannot get here.
-        if (ticks() - lastSeen < (brain.goesRound() ? NOBODY_SOON : NOBODY) && ticks() - lastClose < (brain.goesRound() ? NONE_COMES_SOON : NONE_COMES)) return State.BUSY;
+        if (ticks() - lastSeen < NOBODY && ticks() - lastClose < NONE_COMES) return State.BUSY;
         brain.huntElsewhere();
         return State.DONE;
     }
