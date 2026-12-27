@@ -56,7 +56,7 @@ enum Want {
     IRON_LEGGINGS(is(Items.IRON_LEGGINGS)),
     IRON_BOOTS(is(Items.IRON_BOOTS));
 
-    private static final Set<Item> RAW_MEAT = Set.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
+    private static final Set<Item> RAW_MEAT = Set.of(Items.POTATO, Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
     private static final Set<Item> BAD_FOOD = Set.of(Items.ROTTEN_FLESH, Items.SPIDER_EYE, Items.POISONOUS_POTATO, Items.PUFFERFISH,
             Items.CHICKEN, Items.SUSPICIOUS_STEW, Items.CHORUS_FRUIT);
 

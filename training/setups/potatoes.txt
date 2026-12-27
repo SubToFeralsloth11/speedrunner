@@ -1,0 +1,12 @@
+give Speedrunner potato 10
+give Speedrunner furnace 2
+give Speedrunner coal 8
+give Speedrunner cobblestone 32
+give Speedrunner stone_pickaxe
+give Speedrunner stone_axe
+give Speedrunner iron_ingot 30
+give Speedrunner oak_planks 24
+give Speedrunner bucket 2
+give Speedrunner iron_pickaxe
+give Speedrunner shield
+give Speedrunner red_bed

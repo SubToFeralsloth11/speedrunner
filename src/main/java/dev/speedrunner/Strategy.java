@@ -48,7 +48,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, MOST_COOKED = 16, NEAR_THEM = 16, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -176,8 +176,8 @@ final class Strategy {
         if (buckets < BUCKETS) return obtain(Want.BUCKET, brain.count(Want.BUCKET) + BUCKETS - buckets);
         Activity shield = obtain(Want.SHIELD, 1);
         if (shield != null) return shield;
-        // The furnaces are still there, and cooked meat fills almost three times as much.
-        int meat = brain.count(Want::isRawMeat);
+        // The furnaces are still there, and cooked meat fills almost three times as much, a baked potato even five times.
+        int meat = Math.min(MOST_COOKED, brain.count(Want::isRawMeat));
         if (meat >= 2 && hasPlace(Want.FURNACE) && !brain.reached("cooked") && fuelFor(meat) == null) {
             brain.reach("cooked");
             return new Activities.Smelt(brain, Want::isRawMeat, meat);
@@ -514,7 +514,8 @@ final class Strategy {
         Farm farm = Farm.around(brain, spawner);
         if (farm == null) return null;
         if (farm.isInTheFloor()) return new Activities.Go(brain, new Goals.At(farm.below()), true, 600);
-        return portal != null && !portal.closerThan(at, 5) ? new Activities.Go(brain, new Goals.Near(portal, 3), true, 1800) {
+        // A portal right under them is no place to go to.
+        return portal != null && !portal.closerThan(at, 5) && !portal.closerThan(spawner, NEAR_THEM) ? new Activities.Go(brain, new Goals.Near(portal, 3), true, 1800) {
             @Override
             boolean runsAway() {
                 return true;
