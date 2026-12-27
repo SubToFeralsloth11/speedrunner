@@ -9,7 +9,7 @@ import net.minecraft.world.phys.Vec3;
  */
 final class Shaft extends Activity {
     /** Most of them are gone after this long. */
-    static final int LONG_ENOUGH = 1400;
+    static final int LONG_ENOUGH = 2400;
 
     private final BlockPos hole;
     private final int bottom, top;
