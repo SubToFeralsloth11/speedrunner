@@ -49,7 +49,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, LEVEL = 30, TOWER_PICKAXES = 4, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, HARDLY_BUILT = 25, LEVEL = 30, TOWER_PICKAXES = 4, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -495,7 +495,15 @@ final class Strategy {
             if (farm != null && brain.hands.spareBlocks() >= farm.missing() + 8) {
                 // First it heals under there, inside the rock.
                 boolean ready = brain.pit() != null && brain.pit().equals(farm.below()) || brain.isSkipped(farm.below().asLong());
-                return farm.isInside() || ready ? farm : Pit.at(brain, farm.below());
+                if (!farm.isInside() && !ready) return Pit.at(brain, farm.below());
+                if (farm.missing() > HARDLY_BUILT && farm.isInside() && !brain.reached("hid before building") && brain.place(Landmarks.SHAFT) != null) {
+                    // Those that are there already would come at it while it builds.
+                    brain.reach("hid before building");
+                    leaveSpawner(cage);
+                    Shaft first = shaft(cage, false);
+                    if (first != null) return first;
+                }
+                return farm;
             }
         }
         // First the place to heal in, right where it fights.
