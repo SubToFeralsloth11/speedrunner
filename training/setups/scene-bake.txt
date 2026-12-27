@@ -1,0 +1,22 @@
+gamerule spawn_mobs false
+give Speedrunner potato 15
+give Speedrunner coal 6
+give Speedrunner cobblestone 48
+give Speedrunner crafting_table
+give Speedrunner oak_planks 16
+give Speedrunner iron_pickaxe
+give Speedrunner stone_pickaxe 2
+give Speedrunner stone_axe
+give Speedrunner iron_ingot 24
+give Speedrunner bucket 2
+give Speedrunner shield
+give Speedrunner red_bed
+give Speedrunner flint_and_steel
+give Speedrunner furnace
+fill 233 39 217 247 45 231 stone
+fill 236 40 220 244 43 228 air
+setblock 236 42 224 glowstone
+setblock 244 42 224 glowstone
+setblock 240 39 220 glowstone
+setblock 240 39 228 glowstone
+tp Speedrunner 240.5 40 224.5
