@@ -1,0 +1,9 @@
+# staged
+gamerule spawn_mobs true
+time set 12400
+give Speedrunner red_bed
+give Speedrunner stone_axe
+give Speedrunner stone_pickaxe
+give Speedrunner bread 8
+gamerule players_sleeping_percentage 1
+tp Speedrunner 240.5 69 224.5
