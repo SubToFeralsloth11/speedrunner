@@ -3,6 +3,7 @@ package dev.speedrunner;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.EnderMan;
@@ -18,9 +19,14 @@ final class Shelter extends Activity {
     /** The post the roof hangs on is at the first of these. Every other piece is put next to one before it, from right below it, going round. */
     private static final int[][] ROOF = {{1, 0}, {0, 0}, {0, 1}, {1, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
     static final int BLOCKS = 14;
-    private static final int SEARCH = 16, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
+    private static final int SEARCH = 20, MOST_FIXES = 7, REUSE = 28, HEIGHT = 2;
     private static final double SEEN_FROM = 52;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 1600, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3;
+    /** How far it looks around from a place, in how many directions, and how steeply down. */
+    private static final int VIEW = 40, DIRECTIONS = 24, VIEW_STEP = 2, TALL = 3;
+    private static final double[] SLOPES = {0.03, -0.06, -0.14, -0.28};
+    /** So many blocks of ground in view are worth one block of digging. An enderman in view is worth more. */
+    private static final double GROUND = 40, ENDERMAN = 8, MOST_GROUND = 1600, LEAST_GROUND = 300;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, TELL = 100;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17;
@@ -56,18 +62,63 @@ final class Shelter extends Activity {
         double bestCost = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.withinManhattan(feet, SEARCH, 6, SEARCH)) {
             double cost = pos.distManhattan(feet) * 0.4;
-            if (cost >= bestCost || brain.isSkipped(pos.asLong())) continue;
+            if (chased && cost >= bestCost || brain.isSkipped(pos.asLong())) continue;
             // Endermen do not get up on the giant fungi.
             if (brain.bot.level().getBlockState(pos.below()).is(BlockTags.WART_BLOCKS)) continue;
             int fixes = fixes(memory, pos);
-            if (fixes > MOST_FIXES || cost + fixes >= bestCost) continue;
-            bestCost = cost + fixes;
+            if (fixes > MOST_FIXES) continue;
+            cost += fixes;
+            if (!chased) {
+                if (cost - MOST_GROUND / GROUND - ENDERMAN * AT_ONCE >= bestCost) continue;
+                double ground = groundInView(memory, pos);
+                if (ground < LEAST_GROUND) continue;
+                cost -= Math.min(ground, MOST_GROUND) / GROUND + ENDERMAN * Math.min(AT_ONCE, endermenInView(brain, pos));
+            }
+            if (cost >= bestCost) continue;
+            bestCost = cost;
             best = pos.immutable();
         }
         if (best == null) return null;
         Shelter shelter = new Shelter(brain, best);
         brain.shelter(shelter);
         return shelter;
+    }
+
+    /** How many blocks of ground, that endermen can stand on, it would see from there, as far as it knows the place. */
+    private static double groundInView(Memory memory, BlockPos middle) {
+        double x = middle.getX() + 0.5, y = middle.getY() + 1.62, z = middle.getZ() + 0.5, ground = 0;
+        for (int i = 0; i < DIRECTIONS; i++) {
+            double angle = Math.PI * 2 * i / DIRECTIONS, dx = Math.cos(angle), dz = Math.sin(angle);
+            long seen = 0;
+            for (double slope : SLOPES) {
+                for (int far = VIEW_STEP; far <= VIEW; far += VIEW_STEP) {
+                    int bx = Mth.floor(x + dx * far), by = Mth.floor(y + slope * far), bz = Mth.floor(z + dz * far);
+                    if (memory.kind(bx, by, bz) != Cells.OPEN) break;
+                    for (int down = 1; down <= TALL; down++) if (memory.kind(bx, by - down, bz) == Cells.SOLID) seen |= 1L << far;
+                }
+            }
+            for (int far = VIEW_STEP; far <= VIEW; far += VIEW_STEP) if ((seen >> far & 1) != 0) ground += far * VIEW_STEP * Math.PI * 2 / DIRECTIONS;
+        }
+        return ground;
+    }
+
+    /** How many of the endermen it saw lately it would see from there. */
+    private static int endermenInView(Brain brain, BlockPos middle) {
+        int count = 0;
+        Vec3 eyes = Vec3.atBottomCenterOf(middle).add(0, 1.62, 0);
+        for (Memory.Sighting sighting : brain.memory().creatures().values()) {
+            if (sighting.type() != EntityTypes.ENDERMAN) continue;
+            Vec3 way = sighting.pos().add(0, 2.5, 0).subtract(eyes);
+            double length = way.length();
+            if (length > VIEW) continue;
+            boolean clear = true;
+            for (double far = 1; far < length && clear; far++) {
+                BlockPos at = BlockPos.containing(eyes.add(way.scale(far / length)));
+                clear = brain.memory().kind(at.getX(), at.getY(), at.getZ()) == Cells.OPEN;
+            }
+            if (clear) count++;
+        }
+        return count;
     }
 
     boolean isGood() {
@@ -125,7 +176,7 @@ final class Shelter extends Activity {
         if (state != State.DONE) return state;
         built = true;
         since = lastSeen = lastClose = lastChased = ticks();
-        brain.note("  under its roof");
+        brain.note("  under its roof, with " + Math.round(groundInView(brain.memory(), middle)) + " blocks of ground in view");
         return State.BUSY;
     }
 
@@ -234,6 +285,10 @@ final class Shelter extends Activity {
             if (sighting.type() != EntityTypes.ENDERMAN || !(brain.bot.level().getEntity(sighting.id()) instanceof EnderMan enderman) || !enderman.isAlive() || enderman.distanceTo(brain.bot) > SEEN_FROM) continue;
             if (enderman.isCreepy()) angry++;
             else if (brain.visible(sighting) != null && brain.bot.hasLineOfSight(enderman) && (next == null || enderman.distanceTo(brain.bot) < next.distanceTo(brain.bot))) next = enderman;
+        }
+        if ((ticks() - since) % TELL == 0) {
+            var around = brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(SEEN_FROM), EnderMan::isAlive);
+            brain.note("  hunting: " + around.size() + " around, sees " + (next == null ? "none" : "one at " + Math.round(next.distanceTo(brain.bot))) + ", angry " + angry + ", close " + (close != null) + (there ? out ? ", outside" : ", inside" : ", on the way"));
         }
         if (close != null || next != null || angry > 0) lastSeen = ticks();
         if (angry > 0) lastAngry = ticks();

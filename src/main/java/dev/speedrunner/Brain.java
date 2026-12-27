@@ -67,7 +67,7 @@ final class Brain {
     /** How long closing one hole may take. */
     private static final int PLUG_TICKS = 40;
     /** How close to a landmark counts as there. */
-    private static final int THERE = 12;
+    private static final int THERE = 12, SAME_LEVEL = 6;
     /** For a flooded tunnel: how deep it has to be, how long it is stuck before it does something, and for how long it tries. */
     private static final int UNDERGROUND = 8, WET_TICKS = 50, PLUGGING_TICKS = 400;
     /** Below the first it goes home through the portal, when that is close enough, and above the last it changes its mind. */
@@ -325,7 +325,7 @@ final class Brain {
         boolean hunting = Landmarks.WARPED.equals(name);
         if (place == null || (hunting ? atHuntingPlace : !Landmarks.STRONGHOLD.equals(name) && reached("at the " + name))) return null;
         // In the Nether one place can be far above another.
-        boolean level = bot.level().dimension() != Level.NETHER || !hunting || Math.abs(place.getY() - bot.getBlockY()) < THERE;
+        boolean level = bot.level().dimension() != Level.NETHER || !hunting || Math.abs(place.getY() - bot.getBlockY()) < SAME_LEVEL;
         if (level && place.atY(bot.getBlockY()).closerThan(bot.blockPosition(), THERE)) {
             if (hunting) atHuntingPlace = true;
             reach("at the " + name);
