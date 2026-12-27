@@ -193,6 +193,7 @@ final class Brain {
     }
 
     void milestone(String name) {
+        if (name.equals("Nether")) note("  takes along " + foodToString());
         milestones.put(name, bot.tickCount);
         note("* " + name);
     }
@@ -1137,6 +1138,17 @@ final class Brain {
         return points;
     }
 
+    /** What it has to eat, for the log. */
+    String foodToString() {
+        Map<String, Integer> food = new java.util.TreeMap<>();
+        Inventory inventory = bot.getInventory();
+        for (int slot = 0; slot < Inventory.INVENTORY_SIZE; slot++) {
+            ItemStack stack = inventory.getItem(slot);
+            if (Want.isFood(stack)) food.merge(stack.getHoverName().getString(), stack.getCount(), Integer::sum);
+        }
+        return "food " + foodPoints() + " " + food;
+    }
+
     ItemStack bestFood() {
         ItemStack best = null;
         Inventory inventory = bot.getInventory();
@@ -1237,9 +1249,9 @@ final class Brain {
         return close;
     }
 
-    /** One it went back to and still could not empty, or null. */
+    /** The closest that it went back to and still could not empty, or null: the others may be behind it. */
     BlockPos furnaceToBreak(double range) {
-        return furnaces.entrySet().stream().filter(entry -> entry.getValue() > 0 && entry.getKey().closerThan(bot.blockPosition(), range)).map(Map.Entry::getKey).findFirst().orElse(null);
+        return furnaces.entrySet().stream().filter(entry -> entry.getValue() > 0 && entry.getKey().closerThan(bot.blockPosition(), range)).map(Map.Entry::getKey).min(Comparator.comparingDouble(pos -> pos.distSqr(bot.blockPosition()))).orElse(null);
     }
 
     /** Whether this is the first time that it did not get this. */

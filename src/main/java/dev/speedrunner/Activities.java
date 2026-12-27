@@ -17,6 +17,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -671,7 +672,7 @@ final class Activities {
     /** Opens a table or furnace, placing one first if none is close, and works in its window one click at a time. */
     abstract static class Workshop extends Activity {
         private static final int CLICK_INTERVAL = 2;
-        private static final int CLOSE = 24;
+        private static final int CLOSE = 24, HIDES = 20;
         /** A new table is quicker than going back farther than this. */
         static final int TABLE_CLOSE = 8;
 
@@ -693,6 +694,11 @@ final class Activities {
         }
 
         abstract boolean isOpen(AbstractContainerMenu menu);
+
+        /** Whether something here would be in front of what it still needs. */
+        boolean hides(BlockPos pos) {
+            return false;
+        }
 
         /** Says whether the window is open. */
         final State open() {
@@ -797,7 +803,7 @@ final class Activities {
                 if (!open && !wall) continue;
                 Vec3 way = Vec3.atCenterOf(pos).subtract(brain.bot.position()).multiply(1, 0, 1);
                 if (open && (way.length() < 1.3 || !brain.hands.canPlace(pos))) continue;
-                double score = Math.abs(way.length() - (wall ? 1 : 2)) - way.normalize().dot(view) + (wall ? 5 : 0);
+                double score = Math.abs(way.length() - (wall ? 1 : 2)) - way.normalize().dot(view) + (wall ? 5 : 0) + (hides(pos) ? HIDES : 0);
                 if (score < bestScore) {
                     bestScore = score;
                     best = pos.immutable();
@@ -963,11 +969,19 @@ final class Activities {
         private int wanted;
         private int emptied;
         private int loaded;
+        /** How many more may go in, however many it has. */
+        private int more = Integer.MAX_VALUE;
 
         Smelt(Brain brain, Predicate<ItemStack> raw, int count) {
             super(brain, Blocks.FURNACE, Want.FURNACE);
             this.raw = raw;
             this.count = count;
+        }
+
+        static Smelt atMost(Brain brain, Predicate<ItemStack> raw, int count) {
+            Smelt smelt = new Smelt(brain, raw, count);
+            smelt.more = count;
+            return smelt;
         }
 
         /** Goes back to furnaces it had to leave, and takes out what is in them. */
@@ -996,7 +1010,7 @@ final class Activities {
 
         @Override
         State tick() {
-            if (wanted == 0) wanted = Math.min(furnacesFor(brain.hands.count(raw)), Math.max(1, brain.count(Want.FURNACE)));
+            if (wanted == 0) wanted = Math.min(furnacesFor(Math.min(more, brain.hands.count(raw))), Math.max(1, brain.count(Want.FURNACE)));
             State open = open();
             if (open != State.DONE) return open;
             brain.walker.legs.stop();
@@ -1005,15 +1019,28 @@ final class Activities {
             return furnaces.size() < wanted ? load(menu) : collect(menu);
         }
 
+        @Override
+        boolean hides(BlockPos pos) {
+            AABB body = new AABB(pos);
+            for (BlockPos furnace : furnaces) {
+                BlockPos stood = brain.stoodAt(furnace);
+                Vec3 middle = Vec3.atCenterOf(furnace);
+                if (body.clip(brain.bot.getEyePosition(), middle).isPresent()) return true;
+                if (stood != null && body.clip(Vec3.atBottomCenterOf(stood).add(0, brain.bot.getEyeHeight(), 0), middle).isPresent()) return true;
+            }
+            return false;
+        }
+
         private State load(AbstractFurnaceMenu menu) {
             Slot input = menu.getSlot(AbstractFurnaceMenu.INGREDIENT_SLOT), fuel = menu.getSlot(AbstractFurnaceMenu.FUEL_SLOT);
             Slot ore = find(menu, raw);
-            int left = brain.hands.count(raw), share = (left + wanted - furnaces.size() - 1) / (wanted - furnaces.size());
+            int left = Math.min(more, brain.hands.count(raw)), share = (left + wanted - furnaces.size() - 1) / (wanted - furnaces.size());
             if (!input.hasItem() && ore != null) {
                 click(ore.index, 0, ContainerInput.PICKUP);
                 for (int i = 0; i < share; i++) click(AbstractFurnaceMenu.INGREDIENT_SLOT, 1, ContainerInput.PICKUP);
                 click(ore.index, 0, ContainerInput.PICKUP);
                 loaded = input.getItem().getCount();
+                more -= loaded;
                 brain.filled(spot());
                 return State.BUSY;
             }

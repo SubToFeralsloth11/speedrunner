@@ -49,7 +49,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, MOST_COOKED = 16, NEAR_THEM = 16, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -179,9 +179,13 @@ final class Strategy {
         if (shield != null) return shield;
         // The furnaces are still there, and cooked meat fills almost three times as much, a baked potato even five times.
         int meat = Math.min(MOST_COOKED, brain.count(Want::isRawMeat));
-        if (meat >= 2 && hasPlace(Want.FURNACE) && !brain.reached("cooked") && fuelFor(meat) == null) {
+        while (meat >= 2 && !hasFuel(meat)) meat--;
+        if (meat >= 2 && hasPlace(Want.FURNACE) && !brain.reached("cooked")) {
+            // All at once, instead of waiting next to a single one.
+            Activity furnaces = obtain(Want.FURNACE, Math.min(Activities.Smelt.furnacesFor(meat), brain.count(Want.FURNACE) + brain.count(Want.COBBLE) / 8));
+            if (furnaces != null) return furnaces;
             brain.reach("cooked");
-            return new Activities.Smelt(brain, Want::isRawMeat, meat);
+            return Activities.Smelt.atMost(brain, Want::isRawMeat, meat);
         }
         for (Want piece : new Want[] {Want.IRON_CHESTPLATE, Want.IRON_LEGGINGS}) {
             if (needsPiece(piece)) return obtain(piece, 1);
@@ -758,11 +762,15 @@ final class Strategy {
         return new Activities.Smelt(brain, Want.RAW_IRON.matches, count);
     }
 
+    private boolean hasFuel(int items) {
+        // Every furnace may waste up to one piece, and a table takes four planks.
+        return brain.count(Want.COAL) * 8 + Math.max(0, brain.count(Want.PLANKS) - 4) * 1.5 >= items + 2 * Activities.Smelt.furnacesFor(items);
+    }
+
     /** Coal if it is close by, and otherwise planks. */
     private Activity fuelFor(int items) {
+        if (hasFuel(items)) return null;
         int planks = brain.count(Want.PLANKS);
-        // Every furnace may waste up to one piece, and a table takes four planks.
-        if (brain.count(Want.COAL) * 8 + Math.max(0, planks - 4) * 1.5 >= items + 2 * Activities.Smelt.furnacesFor(items)) return null;
         BlockPos at = brain.bot.blockPosition(), ore = brain.memory().findLandmark(at, Want.COAL.source, brain::isSkipped);
         // Down in a mine the next tree is a long way up.
         boolean below = at.getY() < brain.surfaceHeight() - 12;
