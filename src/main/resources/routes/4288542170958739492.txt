@@ -4,6 +4,7 @@ warped 97 92 33
 warped 107 92 40
 warped 91 92 49
 stronghold 312 22 1379
+portalway 1 0 0
 eyes 313 22 1381
 snow 888 68 2020
 avoid 42 67 78

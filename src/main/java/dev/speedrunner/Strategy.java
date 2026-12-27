@@ -1,6 +1,7 @@
 package dev.speedrunner;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -378,7 +379,7 @@ final class Strategy {
             Route.Goal shore = new Goals.Shore(lava);
             Route.Step here = brain.walker.start(memory);
             if (lava.distManhattan(at) > CLOSE_TO_LAVA || !shore.reached(here.x(), here.y(), here.z()) && brain.failures() == 0) return new Activities.Go(brain, shore, true, 6000, lava);
-            site = PortalSite.choose(memory, at, brain::isSkipped);
+            site = PortalSite.choose(memory, at, brain::isSkipped, portalAlong());
             if (site == null) return new Activities.Go(brain, new Goals.Away(brain.bot.position(), 5), true, 400);
             brain.portal(site);
             brain.reach("lava found");
@@ -393,6 +394,12 @@ final class Strategy {
         if (brain.count(Want.LAVA_BUCKET) > 0) return new Casting.Pour(brain, site, cast);
         if (Casting.water(level, site) != null) return new Casting.TakeWater(brain, site);
         return lava == null ? lookForLava(at) : new Activities.Fill(brain, lava, Want.LAVA_BUCKET);
+    }
+
+    /** In a world it has practised it knows which way to turn its portal to come out in a good place. Null when it does not. */
+    private Direction.Axis portalAlong() {
+        BlockPos way = brain.place(Landmarks.PORTAL_WAY);
+        return way == null ? null : way.getX() != 0 ? Direction.Axis.X : Direction.Axis.Z;
     }
 
     /** With a bed next to its portal it does not have to walk back there from the world spawn each time it dies. */

@@ -26,7 +26,7 @@ final class PortalSite {
             {2, 4, 1, 4}, {1, 4, 0, 4}};
     private static final int MARGIN = 2, MOST_HOLES = 3, SEARCH = 10, SEARCH_HEIGHT = 3;
     /** In seconds: a block further from the lava, there and back for every bucket, a block to dig away, and a hole to close. */
-    private static final double FURTHER = 4.5, DIG = 0.5, HOLE = 1.5;
+    private static final double FURTHER = 4.5, DIG = 0.5, HOLE = 1.5, WRONG_WAY = 90;
 
     record Cast(BlockPos block, BlockPos water) {}
 
@@ -79,8 +79,10 @@ final class PortalSite {
         return cell.relative(ahead);
     }
 
-    /** The quickest place to build it around the bot, which stands at the lava, or null when there is too little rock or something wet everywhere. */
-    static PortalSite choose(Memory memory, BlockPos around, LongPredicate skipped) {
+    /**
+     * The quickest place to build it around the bot, with the frame along this axis if that is not null: the game looks for a place
+     * on the other side that fits that, so it decides where it comes out. It stands at the lava. Null when there is too little rock or something wet everywhere. */
+    static PortalSite choose(Memory memory, BlockPos around, LongPredicate skipped, Direction.Axis along) {
         PortalSite best = null;
         double bestCost = Double.POSITIVE_INFINITY;
         for (BlockPos stand : BlockPos.withinManhattan(around, SEARCH, SEARCH_HEIGHT, SEARCH)) {
@@ -92,7 +94,7 @@ final class PortalSite {
                 PortalSite site = new PortalSite(stand.immutable(), ahead);
                 int holes = site.holes(memory);
                 if (holes > MOST_HOLES) continue;
-                double cost = distance * FURTHER + holes * HOLE + site.digs(memory) * DIG;
+                double cost = distance * FURTHER + holes * HOLE + site.digs(memory) * DIG + (along == null || site.right.getAxis() == along ? 0 : WRONG_WAY);
                 if (cost < bestCost) {
                     best = site;
                     bestCost = cost;

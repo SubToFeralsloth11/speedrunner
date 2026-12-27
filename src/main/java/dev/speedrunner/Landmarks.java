@@ -19,6 +19,8 @@ import java.util.Map;
  */
 final class Landmarks {
     static final String VILLAGE = "village", SPAWNER = "spawner", WARPED = "warped", STRONGHOLD = "stronghold", EYES = "eyes", SNOW = "snow";
+    /** Not a place: 1 0 0 for a portal along x, and 0 0 1 along z. */
+    static final String PORTAL_WAY = "portalway";
 
     private static final Block[] BLOCKS = {Blocks.IRON_ORE, Blocks.COAL_ORE, Blocks.GRAVEL, Blocks.LAVA, Blocks.WATER, Blocks.GOLD_ORE, Blocks.CHEST, Blocks.BED.white(), Blocks.PUMPKIN};
 
