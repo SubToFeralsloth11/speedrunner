@@ -30,6 +30,7 @@ public final class Speedrunner implements ModInitializer {
                         .then(Commands.literal("action").executes(ActionCommand::list)
                                 .then(Commands.argument("name", StringArgumentType.word()).suggests(ActionCommand::suggest).executes(ActionCommand::run)))
                         .then(Commands.literal("goto").then(Commands.argument("place", BlockPosArgument.blockPos()).executes(Speedrunner::goTo)))
+                        .then(Commands.literal("maze").then(Commands.argument("place", BlockPosArgument.blockPos()).executes(Speedrunner::maze)))
                         .then(Commands.literal("remove").executes(Speedrunner::remove))));
     }
 
@@ -42,6 +43,14 @@ public final class Speedrunner implements ModInitializer {
         BotPlayer bot = findOrFail(context);
         if (bot == null) return 0;
         bot.goTo(BlockPosArgument.getBlockPos(context, "place"));
+        return 1;
+    }
+
+    /** Like goto, but without digging or building: it has to find the way. */
+    private static int maze(CommandContext<CommandSourceStack> context) {
+        BotPlayer bot = findOrFail(context);
+        if (bot == null) return 0;
+        bot.brain().walkTo(BlockPosArgument.getBlockPos(context, "place"));
         return 1;
     }
 

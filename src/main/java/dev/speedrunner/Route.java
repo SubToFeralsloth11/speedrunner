@@ -54,7 +54,7 @@ final class Route {
 
     private record Open(int node, double score) {}
 
-    private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000;
+    private static final int MAX_NODES = 6000, MAX_NODES_DIGGING = 9000, MAX_NODES_MAZE = 60000;
     /** Costs are in ticks. */
     private static final double RUN = 3.6, GUESS = 2.5, SWIM = 7, UP = 3, DOWN = 1, GAP = 6, LONG_GAP = 14, CLUTCH = 45, LOOK_OVER = 40, NEAR_DANGER = 12,
             BRIDGE = 14, BRIDGE_ON = 2, PILLAR = 10, DIG_EXTRA = 5, GAMBLE = 1, DEEP_GAP = 70, DIG_WET = 120, UNDER_WATER = 60, GUESS_DIGGING = 9,
@@ -83,12 +83,12 @@ final class Route {
     private boolean[] done = new boolean[1024];
     private int count;
 
-    private Route(Memory memory, Goal goal, Tools tools, LongPredicate avoid) {
+    private Route(Memory memory, Goal goal, Tools tools, LongPredicate avoid, int maxNodes) {
         this.memory = memory;
         this.goal = goal;
         this.tools = tools;
         this.avoid = avoid;
-        maxNodes = tools == null ? MAX_NODES : MAX_NODES_DIGGING;
+        this.maxNodes = maxNodes;
         guessCost = tools == null ? GUESS : GUESS_DIGGING;
         index.defaultReturnValue(-1);
         digTicks.defaultReturnValue(Double.NaN);
@@ -99,7 +99,12 @@ final class Route {
      * Without tools it stays on open ground.
      */
     static List<Step> plan(Memory memory, Step start, Goal goal, Tools tools, LongPredicate avoid) {
-        return new Route(memory, goal, tools, avoid).search(start);
+        return new Route(memory, goal, tools, avoid, tools == null ? MAX_NODES : MAX_NODES_DIGGING).search(start);
+    }
+
+    /** Takes all the time it needs, for ways that lead far away from the goal first. */
+    static List<Step> planMaze(Memory memory, Step start, Goal goal, LongPredicate avoid) {
+        return new Route(memory, goal, null, avoid, MAX_NODES_MAZE).search(start);
     }
 
     private List<Step> search(Step start) {

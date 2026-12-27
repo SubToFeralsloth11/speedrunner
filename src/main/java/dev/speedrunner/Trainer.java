@@ -75,7 +75,7 @@ final class Trainer {
         }
         String action = System.getProperty("speedrunner.action");
         if (action != null) {
-            server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "execute as " + bot.getScoreboardName() + " run speedrunner action " + action);
+            server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "execute as " + bot.getScoreboardName() + " run speedrunner " + (action.contains(" ") ? action : "action " + action));
         }
         server.tickRateManager().requestGameToSprint(maxTicks + 100);
         print("spawned at " + top.toShortString());

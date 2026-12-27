@@ -41,6 +41,7 @@ final class Walker implements Route.Tools {
     private GodBridge bridge;
     private BlockPos noFooting;
     private boolean active, mayDig, bridges = true;
+    private boolean maze;
     private Vec3 spot;
     private int spotSince, lastGo, closestSince, broken;
     private Route.Goal closestTo;
@@ -67,6 +68,12 @@ final class Walker implements Route.Tools {
         return false;
     }
 
+    /** For this tick, it is in a maze: no bridges, and getting farther away from the goal does not mean that something is wrong. */
+    void inMaze() {
+        bridges = false;
+        maze = true;
+    }
+
     /** For this tick, only over ground that is there. */
     void withoutBridges() {
         bridges = false;
@@ -74,6 +81,7 @@ final class Walker implements Route.Tools {
 
     void begin() {
         bridges = true;
+        maze = false;
         clouds = List.of();
         if (!active && goal != null) stop();
         active = false;
@@ -168,7 +176,7 @@ final class Walker implements Route.Tools {
             nextPlan = 0;
             legs.stop();
         }
-        if (!hands.isGettingThrough() && (bot.tickCount - spotSince > NOWHERE || bot.tickCount - closestSince > NO_CLOSER)) {
+        if (!hands.isGettingThrough() && (bot.tickCount - spotSince > NOWHERE || !maze && bot.tickCount - closestSince > NO_CLOSER)) {
             closestTo = null;
             for (Route.Step step : new Route.Step[] {legs.nextStep(), unknown}) if (step != null) avoid.put(step.key(), bot.tickCount + AVOID_TICKS);
             legs.stop();
@@ -195,7 +203,7 @@ final class Walker implements Route.Tools {
     private boolean plan(Memory memory, boolean mayDig) {
         nextPlan = bot.tickCount + PLAN_INTERVAL;
         from = start(memory);
-        List<Route.Step> route = Route.plan(memory, from, goal, mayDig ? this : null, this::isAvoided);
+        List<Route.Step> route = maze ? Route.planMaze(memory, from, goal, this::isAvoided) : Route.plan(memory, from, goal, mayDig ? this : null, this::isAvoided);
         int known = 0;
         while (known < route.size() && !route.get(known).guess()) known++;
         unknown = known < route.size() ? route.get(known) : null;

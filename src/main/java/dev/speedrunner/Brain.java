@@ -116,6 +116,7 @@ final class Brain {
     private int deaths, failedTrips;
     private final Deque<Lost> lost = new ArrayDeque<>();
     private BlockPos goal;
+    private boolean onlyWalks;
     private int failures;
     private final it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap failedAt = new it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap();
     private static final int STUCK_RANGE = 12, STUCK_TICKS = 4800, STUCK_FAILURES = 6, LEAVE_BLOCKS = 40;
@@ -279,8 +280,15 @@ final class Brain {
     }
 
     /** Null goes back to the run. */
+    /** Finds its way there with what it sees, without breaking or placing anything. */
+    void walkTo(BlockPos goal) {
+        goTo(goal);
+        onlyWalks = true;
+    }
+
     void goTo(BlockPos goal) {
         this.goal = goal;
+        onlyWalks = false;
         walker.forgetObstacles();
         walker.stop();
         drop();
@@ -378,6 +386,7 @@ final class Brain {
             hands.dropJunk();
         }
         walker.begin();
+        if (goal != null && onlyWalks) walker.inMaze();
         if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || isBare() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
@@ -521,7 +530,7 @@ final class Brain {
 
     private void act() {
         if (activity == null) {
-            activity = goal != null ? new Activities.Go(this, new Goals.At(goal), true, Integer.MAX_VALUE) : needsFood() ? new Activities.Eat(this)
+            activity = goal != null ? new Activities.Go(this, new Goals.At(goal), !onlyWalks, Integer.MAX_VALUE) : needsFood() ? new Activities.Eat(this)
                     : needsRest() ? new Activities.Rest(this)
                     : isStuckHere() ? leave() : failures > 0 && failures % 4 == 0 ? strategy.elsewhere() : nextStep();
             if (activity == null) return;
@@ -555,7 +564,10 @@ final class Brain {
             }
         } else {
             failures = 0;
-            if (goal != null && activity instanceof Activities.Go) goal = null;
+            if (goal != null && activity instanceof Activities.Go && (!onlyWalks || state == Activity.State.DONE)) {
+                if (onlyWalks) note("  found the way");
+                goal = null;
+            }
         }
         activity = null;
     }

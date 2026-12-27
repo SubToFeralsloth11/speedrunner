@@ -202,7 +202,7 @@ public class ClipRecorder implements FabricClientGameTest {
                 for (String line : lines) if (!line.startsWith("#") && !line.startsWith("after ")) server(line);
                 staged = lines.contains("# staged");
                 for (String line : lines) if (line.startsWith("after ")) later.put(Integer.parseInt(line.split(" ")[1]), line.split(" ", 3)[2]);
-                String action = "execute as @a[name=!Speedrunner] run speedrunner action " + System.getProperty("speedrunner.practiceAction");
+                String asked = System.getProperty("speedrunner.practiceAction"), action = "execute as @a[name=!Speedrunner] run speedrunner " + (asked.contains(" ") ? asked : "action " + asked);
                 if (!staged) server(action);
                 server("execute at Speedrunner run tp @a[name=!Speedrunner] ~ ~1 ~");
                 game.waitTicks(40);
@@ -212,7 +212,7 @@ public class ClipRecorder implements FabricClientGameTest {
                     later.put(8, action);
                 }
             }
-            return filmRun("run" + attempt, Integer.getInteger("speedrunner.most", 30000), follow(4.5, 1.9));
+            return filmRun("run" + attempt, Integer.getInteger("speedrunner.most", 30000), System.getProperty("speedrunner.practiceAction", "").startsWith("maze") ? overMaze() : follow(4.5, 1.9));
         } catch (IOException | InterruptedException e) {
             throw new AssertionError(e);
         }
@@ -491,6 +491,24 @@ public class ClipRecorder implements FabricClientGameTest {
                 sinceSwitch = 0;
             }
             put(mc, head.add(way.normalize().scale(cameraDistance)), head);
+        };
+    }
+
+    /** Behind him, and now and then from high above, where the whole maze shows. */
+    private Camera overMaze() {
+        Camera behind = follow(3.5, 1.7);
+        int[] ticks = {0};
+        return (mc, bot) -> {
+            int now = ticks[0]++ % 1100;
+            if (now < 700) {
+                cameraSpot = null;
+                behind.aim(mc, bot);
+                return;
+            }
+            mc.setCameraEntity(mc.player);
+            Vec3 spot = bot.position().add(0, 24, 7);
+            cameraSpot = cameraSpot == null ? spot : cameraSpot.add(spot.subtract(cameraSpot).scale(0.12));
+            put(mc, cameraSpot, cameraSpot.add(0, -24, -7));
         };
     }
 
