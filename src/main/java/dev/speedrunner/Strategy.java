@@ -514,7 +514,12 @@ final class Strategy {
         Farm farm = Farm.around(brain, spawner);
         if (farm == null) return null;
         if (farm.isInTheFloor()) return new Activities.Go(brain, new Goals.At(farm.below()), true, 600);
-        return portal != null && !portal.closerThan(at, 5) ? new Activities.Go(brain, new Goals.Near(portal, 3), true, 1800) : null;
+        return portal != null && !portal.closerThan(at, 5) ? new Activities.Go(brain, new Goals.Near(portal, 3), true, 1800) {
+            @Override
+            boolean runsAway() {
+                return true;
+            }
+        } : null;
     }
 
     /** The next step towards having this many ender pearls. */

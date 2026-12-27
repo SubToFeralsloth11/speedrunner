@@ -448,6 +448,11 @@ final class StayAway extends Activity {
     }
 
     @Override
+    boolean runsAway() {
+        return away == 0;
+    }
+
+    @Override
     public String toString() {
         return "stay away until the blazes are gone";
     }

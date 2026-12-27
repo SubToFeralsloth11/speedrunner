@@ -330,7 +330,7 @@ final class Activities {
     }
 
     /** Goes to a goal. */
-    static final class Go extends Activity {
+    static class Go extends Activity {
         private final Route.Goal goal;
         private final boolean dig;
         private final int limit;

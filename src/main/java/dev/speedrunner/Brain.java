@@ -392,7 +392,7 @@ final class Brain {
         }
         walker.begin();
         if (goal != null && onlyWalks) walker.inMaze();
-        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || isBare() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
+        if (!escapeLava(memory) && !digOutOfWall(memory) && (holdsPlace() || !turnToAttacker()) && !plugLava(memory) && !breathe() && !plugWater(memory) && !catchFall() && !catchOnWall(memory) && !goHome(memory) && !blockVolley(memory) && !snowballs.tick(memory) && !leaveFire(memory) && !putOutFire() && (holdsPlace() || runsAway() || isBare() || !takeCover(memory) && !defend(memory) && !listen()) && bot.tickCount >= lookAroundUntil) act();
         aim(memory);
         walker.legs.tick(memory, hands.wantsToSneak());
     }
@@ -409,7 +409,7 @@ final class Brain {
 
     /** On its way into the hole it does not stop for them: out there more keep coming. */
     private boolean blockVolley(Memory memory) {
-        return !(activity instanceof Pit) && !(activity instanceof Farm) && volleys.block(memory);
+        return !(activity instanceof Pit) && !(activity instanceof Farm) && !runsAway() && volleys.block(memory);
     }
 
     /** The bottom of the hole it heals in between two fights with blazes, or null. */
@@ -428,6 +428,10 @@ final class Brain {
 
     void shelter(Shelter shelter) {
         this.shelter = shelter;
+    }
+
+    private boolean runsAway() {
+        return activity != null && activity.runsAway();
     }
 
     private boolean holdsPlace() {
@@ -877,6 +881,9 @@ final class Brain {
     }
 
     /** Steps off the burning ground it stands on, or beats the fire out when there is nowhere to go. */
+    private int inFire;
+    private static final int LEAVE_FIRE_TICKS = 10;
+
     private boolean leaveFire(Memory memory) {
         if (!bot.onGround()) return false;
         BlockPos fire = null;
@@ -884,7 +891,10 @@ final class Brain {
         for (BlockPos pos : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY + 0.1, body.minZ), BlockPos.containing(body.maxX, body.minY + 0.1, body.maxZ))) {
             if (bot.level().getBlockState(pos).is(BlockTags.FIRE)) fire = pos.immutable();
         }
-        if (fire == null) return false;
+        if (fire == null) {
+            inFire = 0;
+            return false;
+        }
         Vec3 best = null;
         for (int i = 0; i < 8; i++) {
             Vec3 way = Vec3.directionFromRotation(0, i * 45), spot = bot.position().add(way.scale(1.1));
@@ -892,7 +902,8 @@ final class Brain {
             if (Double.isNaN(floor) || Math.abs(floor - bot.getY()) > Route.STEP_HEIGHT || !Ground.straight(memory, bot.position(), spot, 0.3, false)) continue;
             if (best == null || way.dot(bot.getDeltaMovement()) > best.dot(bot.getDeltaMovement())) best = way;
         }
-        if (best != null) walker.legs.push(best, false, false);
+        // Next to a drop it may not dare to move, and it must not stand in there and burn.
+        if (best != null && !holdsPlace() && ++inFire < LEAVE_FIRE_TICKS) walker.legs.push(best, false, false);
         else hands.dig(fire, memory);
         return true;
     }

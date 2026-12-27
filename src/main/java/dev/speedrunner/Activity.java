@@ -25,6 +25,11 @@ abstract class Activity {
         return 600;
     }
 
+    /** Getting away is all that counts: it does not stop to fight or to hold up its shield. */
+    boolean runsAway() {
+        return false;
+    }
+
     abstract State tick();
 
     /** Called when it did not work out. */
