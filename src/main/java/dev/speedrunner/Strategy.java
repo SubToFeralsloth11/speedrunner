@@ -49,7 +49,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, LEVEL = 30, TOWER_PICKAXES = 4, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, TRAP_RANGE = 40, LEVEL = 30, TOWER_PICKAXES = 4, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -569,6 +569,8 @@ final class Strategy {
         Memory memory = brain.memory();
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
+        BoatTrap trap = brain.bot.getHealth() < READY_HEALTH ? null : BoatTrap.next(brain, TRAP_RANGE);
+        if (trap != null) return trap;
         long close = memory.creatures().values().stream().filter(sighting -> sighting.type() == EntityTypes.ENDERMAN && sighting.pos().distanceTo(brain.bot.position()) < ENDERMEN_RANGE
                 && brain.bot.level().getGameTime() - sighting.tick() < SEEN_LATELY).count();
         // Where it knows there are always some, it does not have to see them first.

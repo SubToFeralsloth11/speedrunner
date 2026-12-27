@@ -1,0 +1,17 @@
+gamerule spawn_mobs false
+give Speedrunner stone_axe 1
+give Speedrunner oak_boat 1
+give Speedrunner cooked_beef 8
+give Speedrunner shield
+item replace entity Speedrunner armor.chest with iron_chestplate
+item replace entity Speedrunner armor.legs with iron_leggings
+execute in minecraft:the_nether run forceload add 80 80 120 120
+execute in minecraft:the_nether run fill 85 79 85 115 79 115 netherrack
+execute in minecraft:the_nether run fill 85 80 85 115 85 115 air
+execute in minecraft:the_nether run fill 85 86 85 115 86 115 glowstone
+execute in minecraft:the_nether run fill 84 79 84 84 86 116 netherrack
+execute in minecraft:the_nether run fill 116 79 84 116 86 116 netherrack
+execute in minecraft:the_nether run fill 84 79 84 116 86 84 netherrack
+execute in minecraft:the_nether run fill 84 79 116 116 86 116 netherrack
+execute in minecraft:the_nether run tp Speedrunner 100.5 80 100.5
+execute in minecraft:the_nether run summon enderman 107 80 100

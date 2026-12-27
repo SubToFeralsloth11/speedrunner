@@ -436,7 +436,7 @@ final class Brain {
     }
 
     private boolean holdsPlace() {
-        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds() || activity instanceof Shaft shaft && shaft.holds() || strategy.goesDown();
+        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof BoatTrap trap && trap.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds() || activity instanceof Shaft shaft && shaft.holds() || strategy.goesDown();
     }
 
     /** Somewhere new: stop and look around first. */
@@ -1076,6 +1076,12 @@ final class Brain {
             // Back to where they cannot follow it.
             drop();
             activity = Shelter.near(this, true);
+            return false;
+        }
+        if (worst instanceof EnderMan enderman && BoatTrap.canUse(this)) {
+            drop();
+            activity = new BoatTrap(this, enderman);
+            note(activity.toString());
             return false;
         }
         if (activity instanceof Activities.Hunt == false) drop();
