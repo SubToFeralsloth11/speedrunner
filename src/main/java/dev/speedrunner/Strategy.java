@@ -49,7 +49,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, LEVEL = 30, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, LEVEL = 30, TOWER_PICKAXES = 4, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -186,6 +186,12 @@ final class Strategy {
             if (furnaces != null) return furnaces;
             brain.reach("cooked");
             return Activities.Smelt.atMost(brain, Want::isRawMeat, meat);
+        }
+        // Every trip down the tower and back wears one out by a third, and there is no wood over there.
+        if (brain.place(Landmarks.SHAFT) != null && !brain.reached("pickaxes for the tower")) {
+            Activity pickaxes = obtain(Want.STONE_PICKAXE, TOWER_PICKAXES);
+            if (pickaxes != null) return pickaxes;
+            brain.reach("pickaxes for the tower");
         }
         for (Want piece : new Want[] {Want.IRON_CHESTPLATE, Want.IRON_LEGGINGS}) {
             if (needsPiece(piece)) return obtain(piece, 1);
