@@ -1078,9 +1078,10 @@ final class Brain {
             activity = Shelter.near(this, true);
             return false;
         }
-        if (worst instanceof EnderMan enderman && BoatTrap.canUse(this)) {
+        BoatTrap trap = worst instanceof EnderMan enderman ? BoatTrap.here(this, enderman) : null;
+        if (trap != null) {
             drop();
-            activity = new BoatTrap(this, enderman);
+            activity = trap;
             note(activity.toString());
             return false;
         }

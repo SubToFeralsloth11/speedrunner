@@ -13,18 +13,46 @@ import net.minecraft.world.phys.Vec3;
  * it while it does not reach the bot. Afterwards the boat comes along again.
  */
 final class BoatTrap extends Activity {
-    /** From the middle of the boat: it reaches about 1.8 blocks, and the axe a little more than 3. */
-    private static final double SAFE = 2.35, SLACK = 0.18, BEHIND = 1.5, AFTER_IT = 48, CLOSE = 7;
-    private static final int LOST = 100, STARING = 160;
+    /** From the middle of the boat: it reaches 1.8 blocks to every side, so more than that at an angle, and the axe a little more than 3. */
+    private static final double SAFE = 2.75, SLACK = 0.12, BEHIND = 1.5, NEXT_TO_IT = 1.9, AFTER_IT = 48, CLOSE = 7;
+    private static final int LOST = 100, STARING = 160, PLACING = 100, SEARCH = 9;
 
     private final EnderMan enderman;
     private AbstractBoat boat;
     private boolean caught;
-    private int lastSeen, stared;
+    private final BlockPos spot;
+    private boolean near;
+    private int lastSeen, stared, placing;
 
-    BoatTrap(Brain brain, EnderMan enderman) {
+    private BoatTrap(Brain brain, EnderMan enderman, BlockPos spot) {
         super(brain);
         this.enderman = enderman;
+        this.spot = spot;
+    }
+
+    /** With one after it already. Null when the ground right here is not flat enough. */
+    static BoatTrap here(Brain brain, EnderMan enderman) {
+        return canUse(brain) && isFlat(brain, brain.bot.blockPosition()) ? new BoatTrap(brain, enderman, brain.bot.blockPosition()) : null;
+    }
+
+    /** Level ground two blocks around it, and nothing in the way on it. */
+    private static boolean isFlat(Brain brain, BlockPos pos) {
+        Memory memory = brain.memory();
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                if (Math.abs(dx) + Math.abs(dz) == 4) continue;
+                if (memory.kind(pos.getX() + dx, pos.getY() - 1, pos.getZ() + dz) != Cells.SOLID) return false;
+                for (int y = 0; y <= 2; y++) if (memory.kind(pos.getX() + dx, pos.getY() + y, pos.getZ() + dz) != Cells.OPEN) return false;
+            }
+        }
+        return true;
+    }
+
+    private static BlockPos flatSpot(Brain brain) {
+        for (BlockPos pos : BlockPos.withinManhattan(brain.bot.blockPosition(), SEARCH, 3, SEARCH)) {
+            if (!brain.isSkipped(pos.asLong()) && isFlat(brain, pos)) return pos.immutable();
+        }
+        return null;
     }
 
     static boolean canUse(Brain brain) {
@@ -39,12 +67,14 @@ final class BoatTrap extends Activity {
             if (!(brain.visible(sighting) instanceof EnderMan enderman) || !enderman.isAlive() || enderman.distanceTo(brain.bot) > range || brain.isIgnored(sighting.id())) continue;
             if (best == null || enderman.distanceTo(brain.bot) < best.distanceTo(brain.bot)) best = enderman;
         }
-        return best == null ? null : new BoatTrap(brain, best);
+        BlockPos spot = best == null ? null : flatSpot(brain);
+        return spot == null ? null : new BoatTrap(brain, best, spot);
     }
 
     @Override
     void failed() {
         brain.ignore(enderman.getUUID());
+        brain.skip(spot);
     }
 
     boolean holds() {
@@ -72,20 +102,23 @@ final class BoatTrap extends Activity {
         }
         if (enderman.distanceTo(brain.bot) < AFTER_IT && brain.bot.hasLineOfSight(enderman)) lastSeen = ticks();
         if (ticks() - lastSeen > LOST) return boat == null ? State.DONE : takeBack();
-        if (boat == null && !enderman.isCreepy()) return stare();
-        // The boat only goes down once it is close, or it would come from another side.
-        if (boat == null && enderman.distanceTo(brain.bot) > CLOSE) {
-            brain.walker.legs.stay(brain.bot.position());
-            brain.hands.select(stack -> stack.is(ItemTags.BOATS));
-            brain.hands.lookAt(enderman.position().add(0, 1.2, 0), 4);
-            return State.BUSY;
+        if (boat != null) return lure();
+        if (!near) {
+            // On flat ground first: once it is angry it is there in no time.
+            near = enderman.isCreepy() || brain.bot.position().subtract(Vec3.atBottomCenterOf(spot)).horizontalDistance() < 0.8 && brain.bot.onGround();
+            return near ? State.BUSY : brain.walker.go(new Goals.At(spot), true, brain.memory()) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
         }
-        return boat == null ? putDown() : lure();
+        brain.walker.legs.stay(brain.bot.position());
+        brain.hands.select(stack -> stack.is(ItemTags.BOATS));
+        if (!enderman.isCreepy()) return stare();
+        // It goes down right at its feet, so that it is in there at once.
+        if (enderman.distanceTo(brain.bot) < CLOSE) return ++placing > PLACING ? State.FAILED : putDown();
+        brain.hands.lookAt(enderman.position().add(0, 0.4, 0), 4);
+        return State.BUSY;
     }
 
     /** It has to see that it is being looked at. */
     private State stare() {
-        brain.walker.legs.stay(brain.bot.position());
         brain.hands.lookAt(enderman.getEyePosition(), 0.2);
         return ++stared > STARING ? State.FAILED : State.BUSY;
     }
@@ -107,7 +140,7 @@ final class BoatTrap extends Activity {
     /** Keeps the boat between them until it walks into it. */
     private State lure() {
         Vec3 way = flat(boat.position().subtract(enderman.position()));
-        step(boat.position().add(way.scale(BEHIND + 0.4)));
+        step(boat.position().add(way.scale(NEXT_TO_IT)));
         if (enderman.distanceTo(brain.bot) < 3) hit();
         else brain.hands.lookAt(enderman.position().add(0, 1.2, 0), 4);
         return State.BUSY;
