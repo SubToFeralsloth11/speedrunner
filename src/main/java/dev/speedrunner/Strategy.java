@@ -536,7 +536,8 @@ final class Strategy {
         if (place != null && brain.failures() > 1) brain.huntElsewhere(); // no way to get there
         if (place != null) {
             boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), brain.reached("at the " + Landmarks.WARPED) ? BACK_TO_PLACE : CLOSE_TO_PLACE);
-            return near ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, brain.failures() > 0);
+            // It knows the way: through the rock where that is in between, which is safer than out in the open as well.
+            return near || brain.failures() == 0 ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, true);
         }
         if (close > 0 || there && (brain.shelter() == null || !brain.shelter().isGood()) || brain.shelter() != null && brain.shelter().isGood()) {
             Activity blocks = obtain(Want.COBBLE, Math.min(Shelter.BLOCKS, brain.count(Want.COBBLE) + Shelter.BLOCKS - brain.hands.spareBlocks()));
