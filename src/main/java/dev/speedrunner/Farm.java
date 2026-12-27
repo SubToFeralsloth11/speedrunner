@@ -237,6 +237,12 @@ final class Farm extends Activity {
         return stand.below(2);
     }
 
+    /** In its hole, or in the way to the rods or to the stairs. */
+    boolean isInTheFloor() {
+        BlockPos at = brain.bot.blockPosition();
+        return at.getY() <= stand.getY() && at.getY() > below().getY() && at.closerThan(stand, 3.5);
+    }
+
     boolean isInside() {
         BlockPos at = brain.bot.blockPosition();
         return at.equals(stand) || at.equals(stand.below()) || at.equals(stand.below(2));

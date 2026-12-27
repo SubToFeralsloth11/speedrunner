@@ -48,7 +48,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -460,7 +460,10 @@ final class Strategy {
         if (!hasTool(Want.STONE_PICKAXE)) return obtain(Want.STONE_PICKAXE, 1);
         BlockPos known = brain.place(Landmarks.SPAWNER);
         BlockPos cage = known != null ? known : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
-        if (leaving != null && brain.failures() < 3) return new StayAway(brain, leaving);
+        if (leaving != null && brain.failures() < 3) {
+            Activity down = leaveCage(leaving);
+            return down != null ? down : new StayAway(brain, leaving);
+        }
         leaving = null;
         if (cage != null && cage.closerThan(brain.bot.blockPosition(), 9)) {
             Farm farm = Farm.around(brain, cage);
@@ -502,6 +505,16 @@ final class Strategy {
             return new Activities.LookInto(brain, fortress);
         }
         return new Activities.Explore(brain, null, brain.failures() > 0);
+    }
+
+    /** Out of the cage the way it came, down through the floor and the rock: over the roof there are blazes waiting. Null when it is out. */
+    private Activity leaveCage(BlockPos spawner) {
+        BlockPos at = brain.bot.blockPosition(), portal = brain.portalThere();
+        if (spawner == null || !spawner.closerThan(at, LEAVING) || brain.failures() > 1) return null;
+        Farm farm = Farm.around(brain, spawner);
+        if (farm == null) return null;
+        if (farm.isInTheFloor()) return new Activities.Go(brain, new Goals.At(farm.below()), true, 600);
+        return portal != null && !portal.closerThan(at, 5) ? new Activities.Go(brain, new Goals.Near(portal, 3), true, 1800) : null;
     }
 
     /** The next step towards having this many ender pearls. */
@@ -574,6 +587,8 @@ final class Strategy {
         Activity rods = towardsRods(rods());
         if (rods != null) return rods;
         brain.reach("blaze rods");
+        Activity out = leaveCage(brain.place(Landmarks.SPAWNER));
+        if (out != null) return out;
         Activity pearls = towardsPearls(pearls());
         if (pearls != null) return pearls;
         brain.reach("ender pearls");
