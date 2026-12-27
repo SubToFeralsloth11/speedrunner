@@ -358,8 +358,9 @@ final class Legs {
 
     /** At the edge, and moving the right way. */
     private boolean readyToLeap(Vec3 along) {
-        Vec3 takeOff = next == 0 ? null : route.get(next - 1).pos();
-        if (takeOff == null) return true;
+        // The start counts as well: without it, a route that begins with a jump had it jump right away, wherever it stood.
+        if (previousStep() == null) return true;
+        Vec3 takeOff = previousStep().pos();
         // The body stands on the edge until 0.8 past the middle, and the tick after this one must not be too late.
         return bot.position().subtract(takeOff).dot(along) + Math.max(0.1, bot.getDeltaMovement().dot(along) * 1.3) > 0.7;
     }
