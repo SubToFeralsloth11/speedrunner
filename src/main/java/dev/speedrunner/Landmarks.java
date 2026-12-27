@@ -19,6 +19,8 @@ import java.util.Map;
  */
 final class Landmarks {
     static final String VILLAGE = "village", SPAWNER = "spawner", WARPED = "warped", STRONGHOLD = "stronghold", EYES = "eyes", SNOW = "snow";
+    /** How far down the tower under the spawner is solid, right under its hole there. */
+    static final String SHAFT = "shaft";
     /** Not a place: 1 0 0 for a portal along x, and 0 0 1 along z. */
     static final String PORTAL_WAY = "portalway";
 

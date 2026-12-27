@@ -26,7 +26,7 @@ final class Farm extends Activity {
     /** To the right when looking in from the stairs, and away from the stairs. */
     private final Direction right, back;
     private final BlockPos stand;
-    private static final int SAFE_TICKS = 110, FULL_TICKS = 2200;
+    private static final int SAFE_TICKS = 110, FULL_TICKS = 2200, FULL_BELOW_TICKS = 1000;
     private static final double IN_THE_WAY = 3;
     private static final float FIT = 16, HURT = 9, SHUT = 12;
     private final java.util.Set<java.util.UUID> known = new java.util.HashSet<>();
@@ -316,7 +316,7 @@ final class Farm extends Activity {
         if (!built) lastWave = ticks();
         built = true;
         // No new ones for this long: the ones that ended up outside are too many, and the spawner waits for them to go.
-        if (roofed() && ticks() - lastWave > FULL_TICKS && spot == null && brain.bot.getHealth() >= FIT) {
+        if (roofed() && ticks() - lastWave > (brain.place(Landmarks.SHAFT) != null ? FULL_BELOW_TICKS : FULL_TICKS) && spot == null && brain.bot.getHealth() >= FIT) {
             brain.note("  nothing comes out of the spawner any more");
             brain.strategy().leaveSpawner(spawner);
             return State.DONE;

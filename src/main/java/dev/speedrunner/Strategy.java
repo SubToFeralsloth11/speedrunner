@@ -49,7 +49,7 @@ final class Strategy {
     private final Brain brain;
     private static final double LEFT_BEHIND = 48;
 
-    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
+    private static final int BOAT_PLANKS = 5, BED_RANGE = 250, SLEEP_RANGE = 24, SLEEP_AGAIN = 500, BED_DEPTH = 30, LEAVING = 13, LEVEL = 30, MOST_COOKED = 15, NEAR_THEM = 16, DUSK = 10800;
     private BlockPos camp, leaving;
     /** How long it has waited there. */
     int away;
@@ -472,6 +472,11 @@ final class Strategy {
         BlockPos known = brain.place(Landmarks.SPAWNER);
         BlockPos cage = known != null ? known : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
         if (leaving != null && brain.failures() < 3) {
+            Shaft shaft = shaft(leaving, false);
+            if (shaft != null) return shaft;
+        }
+        // It may just have come back up from there.
+        if (leaving != null && brain.failures() < 3) {
             Activity down = leaveCage(leaving);
             return down != null ? down : new StayAway(brain, leaving);
         }
@@ -516,6 +521,21 @@ final class Strategy {
             return new Activities.LookInto(brain, fortress);
         }
         return new Activities.Explore(brain, null, brain.failures() > 0);
+    }
+
+    /** Down inside the tower until the blazes are gone, and then up again. Null when it is not in there, or done with that. */
+    private Shaft shaft(BlockPos spawner, boolean leaves) {
+        BlockPos deep = brain.place(Landmarks.SHAFT), at = brain.bot.blockPosition();
+        Farm farm = deep == null || !spawner.closerThan(at, 60) ? null : Farm.around(brain, spawner);
+        if (farm == null) return null;
+        BlockPos hole = farm.below();
+        int top = leaves ? deep.getY() + LEVEL : hole.getY();
+        boolean in = Shaft.isIn(at, hole, deep.getY());
+        if (away > Shaft.LONG_ENOUGH && (!in || at.getY() >= top)) {
+            leaving = null;
+            return null;
+        }
+        return in || farm.isInTheFloor() ? new Shaft(brain, hole, deep.getY(), top) : null;
     }
 
     /** Out of the cage the way it came, down through the floor and the rock: over the roof there are blazes waiting. Null when it is out. */
@@ -604,7 +624,12 @@ final class Strategy {
         brain.reach("Nether");
         Activity rods = towardsRods(rods());
         if (rods != null) return rods;
-        brain.reach("blaze rods");
+        if (!brain.reached("blaze rods")) {
+            brain.reach("blaze rods");
+            leaveSpawner(brain.place(Landmarks.SPAWNER));
+        }
+        Shaft shaft = leaving == null || brain.failures() > 1 ? null : shaft(leaving, true);
+        if (shaft != null) return shaft;
         Activity out = leaveCage(brain.place(Landmarks.SPAWNER));
         if (out != null) return out;
         Activity pearls = towardsPearls(pearls());

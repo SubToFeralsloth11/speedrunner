@@ -44,7 +44,7 @@ final class Hands {
     /** Blocks it can spare for building. */
     static final Set<net.minecraft.world.item.Item> SPARE = Set.of(Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.DIRT,
             Items.NETHERRACK, Items.STONE, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF, Items.BLACKSTONE, Items.BASALT,
-            Items.END_STONE, Items.SANDSTONE);
+            Items.END_STONE, Items.SANDSTONE, Items.NETHER_BRICKS);
 
     private final BotPlayer bot;
     private Vec3 focus;

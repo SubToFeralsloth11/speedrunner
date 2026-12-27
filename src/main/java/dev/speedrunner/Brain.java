@@ -436,7 +436,7 @@ final class Brain {
     }
 
     private boolean holdsPlace() {
-        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds();
+        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds() || activity instanceof Shaft shaft && shaft.holds();
     }
 
     /** Somewhere new: stop and look around first. */
