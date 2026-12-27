@@ -25,7 +25,7 @@ final class Shaft extends Activity {
 
     /** Whether the bot is in it, at whatever height. */
     static boolean isIn(BlockPos at, BlockPos hole, int bottom) {
-        return at.getX() == hole.getX() && at.getZ() == hole.getZ() && at.getY() <= hole.getY() && at.getY() >= bottom;
+        return at.getX() == hole.getX() && at.getZ() == hole.getZ() && at.getY() <= hole.getY() + 2 && at.getY() >= bottom;
     }
 
     @Override
@@ -63,8 +63,8 @@ final class Shaft extends Activity {
     private State down(BlockPos at) {
         if (!brain.bot.onGround()) return State.BUSY;
         // The shaft is closed as soon as it fits in below that.
-        BlockPos lid = hole.below();
-        if (at.getY() == lid.getY() - 2 && !isFull(lid)) return of(brain.hands.place(lid, Hands::isSpare, brain.memory()));
+        BlockPos lid = at.above(2);
+        if (at.getY() <= hole.getY() && at.getY() > hole.getY() - 3 && !isFull(lid)) return of(brain.hands.place(lid, Hands::isSpare, brain.memory()));
         return of(brain.hands.dig(at.below(), brain.memory()));
     }
 

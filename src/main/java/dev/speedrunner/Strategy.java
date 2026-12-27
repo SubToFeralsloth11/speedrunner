@@ -233,6 +233,12 @@ final class Strategy {
         away = 0;
     }
 
+    /** Whether it is about to go down inside the tower, away from the blazes. */
+    boolean goesDown() {
+        BlockPos pit = brain.pit();
+        return leaving != null && away <= Shaft.LONG_ENOUGH && pit != null && brain.place(Landmarks.SHAFT) != null && Shaft.isIn(brain.bot.blockPosition(), pit, brain.place(Landmarks.SHAFT).getY());
+    }
+
     void camp(BlockPos bed) {
         camp = bed;
     }
@@ -471,17 +477,14 @@ final class Strategy {
         Memory memory = brain.memory();
         if (brain.bot.level().dimension() == Level.OVERWORLD && (isBare() || brain.lost() != null && brain.failedTrips() >= MOST_BARE_TRIPS)) return next();
         if (isBare()) return next();
+        Shaft shaft = leaving == null || brain.failures() > 2 || brain.bot.level().dimension() != Level.NETHER ? null : shaft(leaving, false);
+        if (shaft != null) return shaft;
         Activity pickUp = pickUp(memory);
         if (pickUp != null) return pickUp;
         if (brain.bot.level().dimension() != Level.NETHER) return towardsNether();
         if (!hasTool(Want.STONE_PICKAXE)) return obtain(Want.STONE_PICKAXE, 1);
         BlockPos known = brain.place(Landmarks.SPAWNER);
         BlockPos cage = known != null ? known : memory.findLandmark(brain.bot.blockPosition(), block -> block == Blocks.SPAWNER, brain::isSkipped);
-        if (leaving != null && brain.failures() < 3) {
-            Shaft shaft = shaft(leaving, false);
-            if (shaft != null) return shaft;
-        }
-        // It may just have come back up from there.
         if (leaving != null && brain.failures() < 3) {
             Activity down = leaveCage(leaving);
             return down != null ? down : new StayAway(brain, leaving);

@@ -28,7 +28,9 @@ final class Farm extends Activity {
     private final BlockPos stand;
     private static final int SAFE_TICKS = 110, FULL_TICKS = 2200, FULL_BELOW_TICKS = 1000;
     private static final double IN_THE_WAY = 3;
-    private static final float FIT = 16, HURT = 9, SHUT = 12;
+    private static final float FIT = 16, HURT = 9, SHUT = 12, REFUGE = 9;
+    private static final int FRONT_TRIES = 2;
+    private int triedFront;
     private final java.util.Set<java.util.UUID> known = new java.util.HashSet<>();
     private int alone, lastWave = -SAFE_TICKS;
     private boolean there, out, built, shut, ahead, frontDone;
@@ -149,9 +151,14 @@ final class Farm extends Activity {
             return getIn();
         }
         alone = inside.isEmpty() ? alone + 1 : 0;
-        boolean fit = brain.bot.getHealth() >= (out ? HURT : FIT);
+        boolean fit = health() >= (out ? HURT : FIT);
+        if (there && health() < REFUGE && brain.place(Landmarks.SHAFT) != null) {
+            brain.note("  gets out of here, down the tower");
+            brain.strategy().leaveSpawner(spawner);
+            return State.DONE;
+        }
         List<ItemEntity> rods = level.getEntitiesOfClass(ItemEntity.class, chamber().inflate(1.2), item -> Want.BLAZE_ROD.matches.test(item.getItem()));
-        if (!there && spot != null && target.distanceTo(brain.bot) < IN_THE_WAY) {
+        if (!there && spot != null && health() >= HURT && target.distanceTo(brain.bot) < IN_THE_WAY) {
             // Out there with one of them it is one against one, and that is over after three hits.
             brain.walker.legs.stay(brain.bot.position());
             return hit(target, spot);
@@ -162,9 +169,9 @@ final class Farm extends Activity {
         // The front comes first, and once.
         if (there && fit && front != null && cover == null && !frontDone) ahead = true;
         if (ahead) {
-            if (front != null && brain.bot.getHealth() >= HURT) return goAhead(front);
+            if (front != null && health() >= HURT) return goAhead(front);
             ahead = false;
-            frontDone = true;
+            frontDone = front == null || ++triedFront >= FRONT_TRIES;
         }
         // Right after a wave the next one takes at least ten seconds.
         if (!out) out = there && fit && cover == null && (front == null || frontDone) && inside.isEmpty() && (roof != null || alone > LINGER && !rods.isEmpty() && ticks() - lastWave < SAFE_TICKS);
@@ -207,6 +214,11 @@ final class Farm extends Activity {
         if (isFull(side)) return brain.hands.dig(side, brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         if (spot != null && brain.bot.getAttackStrengthScale(0.5f) > 0.92) return hit(target, spot);
         return put(next);
+    }
+
+    /** What is left of it once it has stopped burning. */
+    private float health() {
+        return brain.bot.getHealth() - Math.max(0, brain.bot.getRemainingFireTicks()) / 20f;
     }
 
     private boolean roofed() {

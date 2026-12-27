@@ -436,7 +436,7 @@ final class Brain {
     }
 
     private boolean holdsPlace() {
-        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds() || activity instanceof Shaft shaft && shaft.holds();
+        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds() || activity instanceof Shaft shaft && shaft.holds() || strategy.goesDown();
     }
 
     /** Somewhere new: stop and look around first. */
@@ -540,7 +540,9 @@ final class Brain {
 
     private void act() {
         if (activity == null) {
-            activity = goal != null ? new Activities.Go(this, new Goals.At(goal), !onlyWalks, Integer.MAX_VALUE) : needsFood() ? new Activities.Eat(this)
+            activity = goal != null ? new Activities.Go(this, new Goals.At(goal), !onlyWalks, Integer.MAX_VALUE)
+                    : strategy.goesDown() ? nextStep() // it eats and heals down there
+                    : needsFood() ? new Activities.Eat(this)
                     : needsRest() ? new Activities.Rest(this)
                     : isStuckHere() ? leave() : failures > 0 && failures % 4 == 0 ? strategy.elsewhere() : nextStep();
             if (activity == null) return;
