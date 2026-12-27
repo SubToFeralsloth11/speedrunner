@@ -9,11 +9,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Hunts endermen from the top of three blocks. They are a bit less than three blocks tall and reach to the side but not up, so
- * they do not get at it there, and it hits their heads. It is up there in two seconds, also when one is after it already.
+ * Hunts endermen from the top of four blocks. They are a bit less than three blocks tall and reach to the side but not up. From
+ * three blocks they still got it when they jumped. From four it just reaches their heads. It is up there in two seconds, also when one is after it already.
  */
 final class Perch extends Activity {
-    static final int BLOCKS = 6, HEIGHT = 3;
+    static final int BLOCKS = 8, HEIGHT = 4;
     private static final int SEARCH = 10, MOST_TICKS = 6000, CLIMBING = 200, NOBODY = 160, NONE_COMES = 900, CALM = 700, GONE = 60, SHOT_LATELY = 60;
     private static final double SEEN_FROM = 56;
     private static final float HEALED = 17;
@@ -105,7 +105,7 @@ final class Perch extends Activity {
             if (brain.bot.blockPosition().getY() >= ground.getY() + HEIGHT) {
                 up = true;
                 since = lastSeen = lastClose = ticks();
-                brain.note("  up on three blocks");
+                brain.note("  up on four blocks");
                 return State.BUSY;
             }
             step = brain.bot.blockPosition().getY();
@@ -176,6 +176,6 @@ final class Perch extends Activity {
 
     @Override
     public String toString() {
-        return "hunt endermen from three blocks up";
+        return "hunt endermen from four blocks up";
     }
 }
