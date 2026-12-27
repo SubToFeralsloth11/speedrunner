@@ -446,7 +446,7 @@ final class Brain {
     }
 
     private boolean holdsPlace() {
-        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Perch perch && perch.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds() || activity instanceof Shaft shaft && shaft.holds() || strategy.goesDown();
+        return activity instanceof Shelter shelter && shelter.holds() || activity instanceof Pit pit && pit.holds() || activity instanceof Farm farm && farm.holds() || activity instanceof Shaft shaft && shaft.holds() || strategy.goesDown();
     }
 
     /** Somewhere new: stop and look around first. */
@@ -1087,16 +1087,6 @@ final class Brain {
             drop();
             activity = Shelter.near(this, true);
             return false;
-        }
-        if (worst instanceof EnderMan && hands.spareBlocks() >= Perch.BLOCKS && count(Want::isWeapon) > 0) {
-            // Up out of its reach, wherever that is possible.
-            Perch perch = Perch.here(this);
-            if (perch != null) {
-                drop();
-                activity = perch;
-                note(perch.toString());
-                return false;
-            }
         }
         if (activity instanceof Activities.Hunt == false) drop();
         boolean slow = SLOW.contains(worst.getType());
