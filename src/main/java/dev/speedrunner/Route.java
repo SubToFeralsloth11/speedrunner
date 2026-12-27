@@ -111,6 +111,7 @@ final class Route {
         add(start, 0, -1);
         int closest = 0;
         double closestDistance = distance(start);
+        boolean arrived = false;
         while (!open.isEmpty() && count < maxNodes) {
             int node = open.poll().node;
             if (done[node]) continue;
@@ -123,13 +124,30 @@ final class Route {
             }
             if (goal.reached(step.x, step.y, step.z)) {
                 closest = node;
+                arrived = true;
                 break;
             }
             expand(node);
         }
+        if (!arrived && maxNodes == MAX_NODES_MAZE) closest = newest();
         List<Step> result = new ArrayList<>();
         for (int node = closest; node > 0; node = parents[node]) result.add(steps[node]);
         return result.reversed();
+    }
+
+    /** With no way to the goal in sight, the nearest place that it knows nothing about, or else the one it has been to least. */
+    private int newest() {
+        int best = 0;
+        double bestCost = Double.MAX_VALUE;
+        for (int node = 1; node < count; node++) {
+            if (!done[node]) continue;
+            Step step = steps[node];
+            double cost = costs[node] + (step.guess ? 0 : 400 + 300.0 * Math.min(20, memory.visits(step.x, step.z)));
+            if (cost >= bestCost) continue;
+            best = node;
+            bestCost = cost;
+        }
+        return best;
     }
 
     private double distance(Step step) {

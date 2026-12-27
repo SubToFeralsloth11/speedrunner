@@ -149,7 +149,7 @@ public final class BotPlayer extends ServerPlayer {
 
     /** Like a player it can start again from its spawn point. In the End there would be no way back to its things. */
     boolean comesBack() {
-        return !leaving && level().dimension() != Level.END && brain.deaths() <= MOST_DEATHS && System.getProperty("speedrunner.drill") == null;
+        return !leaving && level().dimension() != Level.END && (brain.deaths() <= MOST_DEATHS || brain.isInMaze()) && System.getProperty("speedrunner.drill") == null;
     }
 
     private void comeBack() {

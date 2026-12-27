@@ -152,6 +152,16 @@ final class Legs {
         return begin.length() < 0.1 ? Vec3.ZERO : begin.normalize();
     }
 
+    private boolean wideGap() {
+        Route.Step from = previousStep(), to = nextStep();
+        return from != null && to != null && Math.abs(to.x() - from.x()) + Math.abs(to.z() - from.z()) > 2;
+    }
+
+    private boolean faces(Vec3 way) {
+        double yaw = Math.toDegrees(Math.atan2(-way.x, way.z));
+        return Math.abs(Mth.wrapDegrees(yaw - bot.getYRot())) < 35;
+    }
+
     private boolean longGap() {
         Route.Step from = previousStep(), to = nextStep();
         return from != null && to != null && Math.abs(to.x() - from.x()) + Math.abs(to.z() - from.z()) > 3;
@@ -207,7 +217,11 @@ final class Legs {
             Vec3 along = length < 1e-4 ? Vec3.ZERO : new Vec3(way.x / length, 0, way.z / length);
             boolean gap = crossingGap();
             boolean longGap = gap && longGap();
-            if (longGap && bot.onGround()) along = lineUp();
+            // Backwards or sideways there is no sprinting, and then it falls short. It turns first, away from the edge.
+            boolean turning = gap && !longGap && bot.onGround() && wideGap() && !faces(along);
+            if (turning) along = previousStep().pos().subtract(along.scale(0.3)).subtract(bot.position()).multiply(1, 0, 1);
+            if (turning) along = along.length() < 0.12 ? Vec3.ZERO : along.normalize();
+            else if (longGap && bot.onGround()) along = lineUp();
             else if (gap && bot.onGround() && needsRunUp(memory, along)) along = along.scale(-1);
             boolean overshoots = !gap && memory.perilous() && !bot.onGround() && !bot.isInWater()
                     && !Ground.safeBelow(memory, bot.position().add(bot.getDeltaMovement().multiply(HOP_DRIFT, 0, HOP_DRIFT)));
@@ -219,7 +233,9 @@ final class Legs {
                 if (bot.getXRot() < 55 && length < 0.9) bot.zza = bot.xxa = 0;
                 ticksWithoutProgress = Math.min(ticksWithoutProgress, STUCK_TICKS - 20);
             } else if (bot.onGround() && !bot.isInWater()) {
-                if (gap) {
+                if (turning) {
+                    sneak = true;
+                } else if (gap) {
                     jump = longGap ? linedUp && readyToLeap(along) : !backing && (readyToLeap(along) || bot.horizontalCollision);
                 } else if (aboutToFall(memory)) {
                     bot.zza = bot.xxa = 0;

@@ -280,6 +280,11 @@ final class Brain {
     }
 
     /** Null goes back to the run. */
+    /** It may try that as often as it wants. */
+    boolean isInMaze() {
+        return goal != null && onlyWalks;
+    }
+
     /** Finds its way there with what it sees, without breaking or placing anything. */
     void walkTo(BlockPos goal) {
         goTo(goal);
