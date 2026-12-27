@@ -601,7 +601,7 @@ final class Strategy {
             // One lasts for 65 hits, and that is 13 endermen. Out of axes it would have to use its fists.
             Activity axes = brain.count(Want.STONE_AXE) < AXES_LEFT ? obtain(Want.STONE_AXE, AXES) : null;
             if (axes != null && (brain.count(Want::isWeapon) == 0 || brain.failures() < 2)) return axes;
-            Perch perch = brain.goesRound() ? Perch.near(brain) : null;
+            Perch perch = Perch.near(brain);
             if (perch != null) return perch;
             if (brain.goesRound()) {
                 // Putting up a roof takes too long with them around. Somewhere on its way there is a better place.

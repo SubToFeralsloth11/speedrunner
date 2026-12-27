@@ -14,7 +14,7 @@ import net.minecraft.world.phys.Vec3;
  */
 final class Perch extends Activity {
     static final int BLOCKS = 8, HEIGHT = 4;
-    private static final int SEARCH = 16, MOST_TICKS = 6000, CLIMBING = 200, NOBODY = 160, NONE_COMES = 900, CALM = 700, GONE = 60, SHOT_LATELY = 60;
+    private static final int SEARCH = 16, MOST_TICKS = 24000, CLIMBING = 200, NOBODY = 1600, NONE_COMES = 2600, CALM = 700, GONE = 60, SHOT_LATELY = 60;
     private static final double SEEN_FROM = 56;
     private static final float HEALED = 17;
 
@@ -165,7 +165,7 @@ final class Perch extends Activity {
         if (next != null) brain.hands.lookAt(next.getEyePosition(), 0.2);
         else brain.hands.lookAt(eye.add(Vec3.directionFromRotation(4, (ticks() - since) * 4)), 8);
         // One that teleported away comes back as long as it is angry, and down there it would get at it.
-        if (ticks() - lastClose < NONE_COMES && (ticks() - lastAngry < CALM || ticks() - lastSeen < NOBODY)) return State.BUSY;
+        if (ticks() - lastAngry < CALM && ticks() - lastClose < NONE_COMES * 2 || ticks() - lastClose < NONE_COMES && ticks() - lastSeen < NOBODY) return State.BUSY;
         brain.huntElsewhere();
         return State.DONE;
     }
