@@ -186,9 +186,7 @@ final class Farm extends Activity {
         for (BlockPos over : new BlockPos[] {at(-2, 1, -1), at(-1, 1, -1)}) {
             if (!isFull(over) && !hard.contains(over) && brain.bot.level().getEntitiesOfClass(LivingEntity.class, new AABB(over), body -> body != brain.bot && body.isAlive()).isEmpty()) return put(over);
         }
-        float health = brain.bot.getHealth();
-        if (health < SHUT) shut = true;
-        if (health >= FIT + 2 || brain.bestFood() == null && brain.bot.getFoodData().getFoodLevel() < 18) shut = false;
+        decideToShut();
         BlockPos side = side(next);
         for (BlockPos pos : new BlockPos[] {at(0, 0, -1), at(-1, 0, 0), at(-1, 0, -2), at(-2, 0, -1)}) {
             if (isFull(pos) || !shut && pos.equals(side)) continue;
@@ -213,6 +211,17 @@ final class Farm extends Activity {
 
     private boolean roofed() {
         return next(roof()) == null;
+    }
+
+    private void decideToShut() {
+        float health = brain.bot.getHealth();
+        if (health < SHUT) shut = true;
+        // Without food it does not get any better in here.
+        if (health >= FIT + 2 || brain.bestFood() == null && brain.bot.getFoodData().getFoodLevel() < 18) shut = false;
+    }
+
+    private net.minecraft.server.level.ServerLevel level() {
+        return brain.bot.level();
     }
 
     /** The side of its shelter through which it sees where this block goes. */
@@ -311,6 +320,17 @@ final class Farm extends Activity {
             brain.note("  nothing comes out of the spawner any more");
             brain.strategy().leaveSpawner(spawner);
             return State.DONE;
+        }
+        // From the stairs they can see in under the low roof, so only the gap itself stays open, and not even that while it heals.
+        decideToShut();
+        for (BlockPos pos : new BlockPos[] {at(0, 0, -1), at(-1, 0, -2), at(-2, 0, -1), at(-1, 0, 0)}) {
+            if (isFull(pos) || !shut && pos.equals(at(0, 0, -1)) || !level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), body -> body != brain.bot && body.isAlive()).isEmpty()) continue;
+            brain.hands.place(pos, Hands::isSpare, brain.memory());
+            return State.BUSY;
+        }
+        if (shut) {
+            eat();
+            return State.BUSY;
         }
         if (isFull(at(0, 0, -1))) return brain.hands.dig(at(0, 0, -1), brain.memory()) == Hands.Result.FAILED ? State.FAILED : State.BUSY;
         if (spot != null) return hit(target, spot);
