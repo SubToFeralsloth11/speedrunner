@@ -11,6 +11,10 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
+
 /**
  * Hunts endermen from under a roof of three by three blocks, two blocks high. They are almost three blocks tall, so they do not fit
  * under it and cannot reach the middle from outside, but from there it can hit their legs. It makes them angry by looking at them.
@@ -26,14 +30,17 @@ final class Shelter extends Activity {
     private static final double[] SLOPES = {0.03, -0.06, -0.14, -0.28};
     /** So many blocks of ground in view are worth one block of digging. An enderman in view is worth more. */
     private static final double GROUND = 40, ENDERMAN = 8, MOST_GROUND = 1600, LEAST_GROUND = 300;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, TELL = 100;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, SAFE = 3, OUT_FROM = 5, OUT_TO = 12, LOOK_AROUND = 100, REACH_IT = 260, BESIDE = 16, OTHER_LEVEL = 6, TELL = 100;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
-    private static final float HEALED = 17;
+    private static final float HEALED = 17, ENOUGH = 6;
 
     private final BlockPos middle;
     private int since, lastSeen, lastClose, lastChased, lastAngry = -CALM;
     private BlockPos bait;
+    /** Where it looks out for them from, close enough to run back, and which of those is next. */
+    private List<BlockPos> lookouts;
+    private int lookout, arrived = -1;
     private boolean built, left;
 
 
@@ -69,6 +76,7 @@ final class Shelter extends Activity {
             if (fixes > MOST_FIXES) continue;
             cost += fixes;
             if (!chased) {
+                if (nearDanger(memory, pos)) continue;
                 if (cost - MOST_GROUND / GROUND - ENDERMAN * AT_ONCE >= bestCost) continue;
                 double ground = groundInView(memory, pos);
                 if (ground < LEAST_GROUND) continue;
@@ -230,6 +238,24 @@ final class Shelter extends Activity {
         return result == Hands.Result.FAILED ? State.FAILED : State.BUSY;
     }
 
+    private boolean lookOut(BlockPos place, Memory memory) {
+        if (brain.bot.position().distanceTo(Vec3.atBottomCenterOf(place)) < 1.5) {
+            brain.walker.legs.stay(Vec3.atBottomCenterOf(place));
+            return true;
+        }
+        if (brain.walker.go(new Goals.At(place), false, memory) == Walker.Result.BLOCKED) {
+            lookouts = lookouts.stream().filter(other -> !other.equals(place)).toList();
+            arrived = -1;
+        }
+        return false;
+    }
+
+    /** Whether it is back under the roof before that one gets there. They run faster than it does. */
+    private boolean hasTime(EnderMan enderman) {
+        double home = brain.bot.position().distanceTo(Vec3.atBottomCenterOf(middle));
+        return home < STEP_OUT + 1 || enderman.position().distanceTo(Vec3.atBottomCenterOf(middle)) > home * 1.5 + 4 && enderman.distanceTo(brain.bot) > home * 1.5 + 4;
+    }
+
     private State go(BlockPos place, Memory memory) {
         return brain.walker.go(new Goals.At(place), true, memory) == Walker.Result.BLOCKED ? State.FAILED : State.BUSY;
     }
@@ -267,6 +293,53 @@ final class Shelter extends Activity {
         return null;
     }
 
+    /** The place with the best view on each side of it. */
+    private List<BlockPos> lookouts(Memory memory) {
+        BlockPos[] best = new BlockPos[4];
+        double[] most = {LEAST_GROUND, LEAST_GROUND, LEAST_GROUND, LEAST_GROUND};
+        for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-OUT_TO, -3, -OUT_TO), middle.offset(OUT_TO, 3, OUT_TO))) {
+            double far = Math.sqrt(pos.distSqr(middle));
+            if (far < OUT_FROM || far > OUT_TO || brain.isSkipped(pos.asLong())) continue;
+            if (memory.kind(pos.getX(), pos.getY() - 1, pos.getZ()) != Cells.SOLID) continue;
+            boolean room = true;
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                for (int y = 0; y < HEIGHT; y++) room &= memory.kind(pos.getX() + dx, pos.getY() + y, pos.getZ() + dz) == Cells.OPEN;
+                room &= memory.kind(pos.getX() + dx, pos.getY() - 1, pos.getZ() + dz) == Cells.SOLID;
+            }
+            if (!room || nearDanger(memory, pos)) continue;
+            int dx = pos.getX() - middle.getX(), dz = pos.getZ() - middle.getZ(), side = Math.abs(dx) > Math.abs(dz) ? dx > 0 ? 0 : 2 : dz > 0 ? 1 : 3;
+            double ground = groundInView(memory, pos);
+            if (ground <= most[side]) continue;
+            most[side] = ground;
+            best[side] = pos.immutable();
+        }
+        return Stream.of(best).filter(Objects::nonNull).toList();
+    }
+
+    private static boolean nearDanger(Memory memory, BlockPos pos) {
+        for (BlockPos near : BlockPos.betweenClosed(pos.offset(-SAFE, -2, -SAFE), pos.offset(SAFE, 2, SAFE))) if (memory.kind(near.getX(), near.getY(), near.getZ()) == Cells.DANGER) return true;
+        return false;
+    }
+
+    /** It goes round them, and looks around at each. Null when it is to stay close. */
+    private BlockPos nextLookout(Memory memory) {
+        if (lookouts == null) lookouts = lookouts(memory);
+        if (lookouts.isEmpty()) return null;
+        BlockPos place = lookouts.get(lookout % lookouts.size());
+        boolean there = brain.bot.position().distanceTo(Vec3.atBottomCenterOf(place)) < 1.5;
+        if (arrived < 0) arrived = ticks();
+        if (there && ticks() - arrived > LOOK_AROUND || ticks() - arrived > REACH_IT) {
+            lookout++;
+            arrived = -1;
+        }
+        return place;
+    }
+
+    /** Right below or above it, where it stays without getting to it. */
+    private boolean isStuck(EnderMan enderman) {
+        return enderman.closerThan(brain.bot, BESIDE) && Math.abs(enderman.getY() - brain.bot.getY()) > OTHER_LEVEL && !brain.bot.hasLineOfSight(enderman);
+    }
+
     private State hunt() {
         Memory memory = brain.memory();
         // From outside it sees more of them, and those that wait for it come. Then it is back under in half a second.
@@ -275,7 +348,8 @@ final class Shelter extends Activity {
         if (chased) lastChased = ticks();
         if (bait == null) bait = outside(memory);
         boolean out = bait != null && ticks() - lastChased > QUIET && ticks() - lastClose > QUIET && brain.bot.getHealth() >= HEALED;
-        boolean there = at(out ? bait : middle, memory);
+        BlockPos far = out && ticks() - lastAngry > QUIET ? nextLookout(memory) : null;
+        boolean there = far != null ? lookOut(far, memory) : at(out && ticks() - lastAngry > QUIET || out && bait.closerThan(brain.bot.blockPosition(), 3) ? bait : middle, memory);
         EnderMan close = null, next = null;
         int angry = 0;
         for (EnderMan enderman : brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(4), EnderMan::isAlive)) {
@@ -283,12 +357,14 @@ final class Shelter extends Activity {
         }
         for (Memory.Sighting sighting : memory.creatures().values()) {
             if (sighting.type() != EntityTypes.ENDERMAN || !(brain.bot.level().getEntity(sighting.id()) instanceof EnderMan enderman) || !enderman.isAlive() || enderman.distanceTo(brain.bot) > SEEN_FROM) continue;
-            if (enderman.isCreepy()) angry++;
-            else if (brain.visible(sighting) != null && brain.bot.hasLineOfSight(enderman) && (next == null || enderman.distanceTo(brain.bot) < next.distanceTo(brain.bot))) next = enderman;
+            if (enderman.isCreepy()) {
+                if (!isStuck(enderman)) angry++;
+            }
+            else if (brain.visible(sighting) != null && brain.bot.hasLineOfSight(enderman) && hasTime(enderman) && (next == null || enderman.distanceTo(brain.bot) < next.distanceTo(brain.bot))) next = enderman;
         }
         if ((ticks() - since) % TELL == 0) {
             var around = brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(SEEN_FROM), EnderMan::isAlive);
-            brain.note("  hunting: " + around.size() + " around, sees " + (next == null ? "none" : "one at " + Math.round(next.distanceTo(brain.bot))) + ", angry " + angry + ", close " + (close != null) + (there ? out ? ", outside" : ", inside" : ", on the way"));
+            brain.note("  hunting: " + around.size() + " around, " + around.stream().filter(e -> brain.bot.hasLineOfSight(e)).count() + " not hidden, levels " + around.stream().map(e -> e.getBlockY() - middle.getY() + "/" + Math.round(e.distanceTo(brain.bot)) + (e.isCreepy() ? "!" : "")).toList() + ", sees " + (next == null ? "none" : "one at " + Math.round(next.distanceTo(brain.bot))) + ", angry " + angry + ", close " + (close != null) + (there ? far != null ? ", on the lookout" : out ? ", outside" : ", inside" : ", on the way"));
         }
         if (close != null || next != null || angry > 0) lastSeen = ticks();
         if (angry > 0) lastAngry = ticks();
@@ -308,8 +384,8 @@ final class Shelter extends Activity {
         }
         // What they dropped, once there is nobody around.
         if (ticks() - lastAngry > GONE && brain.strategy().seesPearl()) return State.DONE;
-        if (next != null && angry < AT_ONCE && !hurt) brain.hands.lookAt(next.getEyePosition(), 0.2);
-        else brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation(4, (ticks() - since) * 4)), 8);
+        if (next != null && angry < AT_ONCE && (!hurt || there && far == null && !out && brain.bot.getHealth() >= ENOUGH)) brain.hands.lookAt(next.getEyePosition(), 0.2);
+        else if (there || far == null) brain.hands.lookAt(brain.bot.getEyePosition().add(Vec3.directionFromRotation(4, (ticks() - since) * 4)), 8);
         // One that teleported away comes back as long as it is angry.
         if (ticks() - lastAngry < CALM && ticks() - lastClose < NONE_COMES) return State.BUSY;
         // It may see some that cannot get here.

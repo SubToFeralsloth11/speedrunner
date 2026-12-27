@@ -26,7 +26,7 @@ final class Strategy {
     /** Wood for the tools, a shield and fuel, counted in planks. */
     private static final int WOOD_FIRST = 16, WOOD_ENOUGH = 28;
     private static final int COBBLE_ENOUGH = 16;
-    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, BACK_TO_PLACE = 110, CLOSE_TO_ROOM = 30, DIG_AROUND = 20, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
+    private static final int FOOD_ENOUGH = 45, HUNGRY = 6, ENDERMEN_RANGE = 40, /** Less than what counts as the same level there. */ AT_PLACE = 5, PEARL_RANGE = 14, CLOSE_TO_PLACE = 60, BACK_TO_PLACE = 110, CLOSE_TO_ROOM = 30, DIG_AROUND = 20, SEEN_LATELY = 300, HAY_RANGE = 70, FULL = 18, READY_HEALTH = 17, LOOKING = 200, VILLAGE_RANGE = 110;
     /** Ticks to look for a golem in a village. */
     private static final int VILLAGE_SEARCH = 900;
     /** With this little health and nothing to eat, food comes first, because only food heals. */
@@ -580,7 +580,7 @@ final class Strategy {
         if (place != null) {
             boolean near = place.atY(brain.bot.getBlockY()).closerThan(brain.bot.blockPosition(), brain.reached("at the " + Landmarks.WARPED) ? BACK_TO_PLACE : CLOSE_TO_PLACE);
             // It knows the way: through the rock where that is in between, which is safer than out in the open as well.
-            return near || brain.failures() == 0 ? new Activities.Go(brain, new Goals.Near(place, 8), true, 3600) : new Activities.Explore(brain, null, true);
+            return near || brain.failures() == 0 ? new Activities.Go(brain, new Goals.Near(place, AT_PLACE), true, 3600) : new Activities.Explore(brain, null, true);
         }
         if (close > 0 || there && (brain.shelter() == null || !brain.shelter().isGood()) || brain.shelter() != null && brain.shelter().isGood()) {
             Activity blocks = obtain(Want.COBBLE, Math.min(Shelter.BLOCKS, brain.count(Want.COBBLE) + Shelter.BLOCKS - brain.hands.spareBlocks()));
