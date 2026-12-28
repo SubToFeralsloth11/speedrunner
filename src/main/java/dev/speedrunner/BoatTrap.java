@@ -50,7 +50,9 @@ final class BoatTrap extends Activity {
 
     /** Below this it goes back under its roof instead. */
     private static final float GIVE_UP = 12;
-    private static final double OTHERS = 16;
+    private static final double OTHERS = 16, REACHED = 3.5;
+    private static final int DUEL_FOR = 20;
+    private int reached = -1;
 
     private static BlockPos flatSpot(Brain brain) {
         for (BlockPos pos : BlockPos.withinManhattan(brain.bot.blockPosition(), SEARCH, 3, SEARCH)) {
@@ -109,6 +111,12 @@ final class BoatTrap extends Activity {
         Shelter shelter = brain.shelter();
         if (brain.bot.getHealth() < GIVE_UP && enderman.isCreepy() && shelter != null && shelter.isClose()) return State.FAILED;
         if (enderman.distanceTo(brain.bot) < AFTER_IT && brain.bot.hasLineOfSight(enderman)) lastSeen = ticks();
+        // It got to it before the boat was there.
+        if (enderman.distanceTo(brain.bot) < REACHED && brain.bot.hurtTime > 0) reached = ticks();
+        if (reached >= 0 && ticks() - reached < DUEL_FOR && brain.fighter.duelEnderman()) {
+            reached = ticks();
+            return State.BUSY;
+        }
         if (ticks() - lastSeen > LOST) return boat == null ? State.DONE : takeBack();
         if (boat != null) return lure();
         if (!near) {

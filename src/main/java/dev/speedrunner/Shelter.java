@@ -34,6 +34,7 @@ final class Shelter extends Activity {
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17, ENOUGH = 6, CROSSING = 19;
+    private static final double UNDER = 1.2;
 
     private BlockPos middle;
     /** The middle of a second roof. An angry one that is stuck below comes to it once it is far enough away, and then it is under this one. */
@@ -185,6 +186,8 @@ final class Shelter extends Activity {
 
     @Override
     State tick() {
+        // Out in the open they are faster than it is. Under the roof they cannot get to it.
+        if (!isUnderIt() && brain.fighter.duelEnderman()) return State.BUSY;
         if (built) {
             State pair = pair();
             if (pair != null) return pair;
@@ -199,6 +202,10 @@ final class Shelter extends Activity {
         since = lastSeen = lastClose = lastChased = ticks();
         brain.note("  under its roof, with " + Math.round(groundInView(brain.memory(), middle)) + " blocks of ground in view");
         return State.BUSY;
+    }
+
+    private boolean isUnderIt() {
+        return built && !pairing && Math.abs(brain.bot.getY() - middle.getY()) < 0.6 && brain.bot.position().subtract(Vec3.atBottomCenterOf(middle)).horizontalDistance() < UNDER && isWhole();
     }
 
     private boolean isWhole() {

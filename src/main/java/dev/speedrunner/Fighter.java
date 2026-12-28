@@ -5,6 +5,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -22,7 +23,9 @@ final class Fighter {
     private static final double JUMP_DISTANCE = 4.8;
     private static final double KEEP = 2.8;
     private static final float DESPERATE = 9;
-    private static final double UNDER_IT = 2, LEGS = 1.1;
+    private static final double UNDER_IT = 2, LEGS = 1.1, DUEL = 5, REACHED = 3.5;
+    /** Ticks between two of their hits, and how long after one it is safe to lower the shield. */
+    private static final int SWING = 20, OPENING = 9, FORGOTTEN = 40;
 
     private final Brain brain;
     private final BotPlayer bot;
@@ -30,6 +33,9 @@ final class Fighter {
     private final Legs legs;
     private int waiting;
     private int hits, crits;
+    /** For duels: who it is with, when that one last swung at it, and since when it goes on. */
+    private LivingEntity rival;
+    private int swung, since;
 
     Fighter(Brain brain) {
         this.brain = brain;
@@ -48,6 +54,7 @@ final class Fighter {
 
     /** Fights this creature for one tick. False when it is too far away or out of the way to reach directly. */
     boolean fight(LivingEntity target) {
+        if (target instanceof EnderMan enderman && enderman.isCreepy() && duel(target)) return true;
         Vec3 eye = bot.getEyePosition();
         AABB box = target.getBoundingBox();
         Vec3 closest = new Vec3(Mth.clamp(eye.x, box.minX, box.maxX), Mth.clamp(eye.y, box.minY, box.maxY), Mth.clamp(eye.z, box.minZ, box.maxZ));
@@ -115,6 +122,44 @@ final class Fighter {
             Vec3 press = distance > KEEP ? way : distance < KEEP - 0.8 ? way.scale(-1) : Vec3.ZERO;
             legs.push(press, distance > JUMP_DISTANCE, jump);
         }
+        return true;
+    }
+
+    /** Fights an angry enderman that has reached it, from behind the shield. False when there is none. */
+    boolean duelEnderman() {
+        EnderMan closest = null;
+        for (EnderMan enderman : bot.level().getEntitiesOfClass(EnderMan.class, bot.getBoundingBox().inflate(REACHED), e -> e.isAlive() && e.isCreepy() && !e.isPassenger())) {
+            if (bot.hasLineOfSight(enderman) && (closest == null || enderman.distanceToSqr(bot) < closest.distanceToSqr(bot))) closest = enderman;
+        }
+        return closest != null && duel(closest);
+    }
+
+    /**
+     * Behind the shield, and a hit right after each of theirs: they need a second between two. False without a shield, or when it is
+     * too far away.
+     */
+    boolean duel(LivingEntity target) {
+        double distance = target.position().subtract(bot.position()).horizontalDistance();
+        if (bot.getOffhandItem().getItem() != Items.SHIELD || distance > DUEL || Math.abs(target.getY() - bot.getY()) > 2.5) return false;
+        if (target != rival || bot.tickCount - since > FORGOTTEN) {
+            rival = target;
+            swung = bot.tickCount - SWING;
+        }
+        since = bot.tickCount;
+        if (target.swinging && target.swingTime <= 1) swung = bot.tickCount;
+        hands.select(Want::isWeapon);
+        AABB box = target.getBoundingBox();
+        double top = target instanceof EnderMan ? box.minY + LEGS : box.maxY - 0.15;
+        hands.lookAt(new Vec3(box.getCenter().x, Mth.clamp(bot.getEyeY(), box.minY + 0.2, top), box.getCenter().z), 2.5);
+        int ago = bot.tickCount - swung;
+        boolean open = ago <= OPENING || ago > SWING * 2;
+        Vec3 way = target.position().subtract(bot.position()).multiply(1, 0, 1);
+        legs.push(distance > KEEP && way.lengthSqr() > 1e-3 ? way.normalize() : Vec3.ZERO, false, false);
+        if (open && strike(target)) {
+            if (ago > SWING * 2) swung = bot.tickCount - SWING;
+            return true;
+        }
+        hands.block();
         return true;
     }
 
