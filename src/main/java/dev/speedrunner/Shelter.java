@@ -30,12 +30,16 @@ final class Shelter extends Activity {
     private static final double[] SLOPES = {0.03, -0.06, -0.14, -0.28};
     /** So many blocks of ground in view are worth one block of digging. An enderman in view is worth more. */
     private static final double GROUND = 40, ENDERMAN = 8, MOST_GROUND = 1600, LEAST_GROUND = 300;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, SAFE = 3, OUT_FROM = 5, OUT_TO = 9, LOOK_AROUND = 100, REACH_IT = 260, BESIDE = 16, OTHER_LEVEL = 6, TELL = 100;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, PARTNER_FROM = 14, PARTNER_TO = 19, PARTNER_FIXES = 5, SWITCH = 240, SAFE = 3, OUT_FROM = 5, OUT_TO = 9, LOOK_AROUND = 100, REACH_IT = 260, BESIDE = 16, OTHER_LEVEL = 6, TELL = 100;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17, ENOUGH = 6;
 
-    private final BlockPos middle;
+    private BlockPos middle;
+    /** The middle of a second roof. An angry one that is stuck below comes to it once it is far enough away, and then it is under this one. */
+    private BlockPos partner;
+    private boolean paired, pairing, lookedFromBoth;
+    private int pairingSince, switched = -SWITCH;
     private int since, lastSeen, lastClose, lastChased, lastAngry = -CALM;
     private BlockPos bait;
     /** Where it looks out for them from, close enough to run back, and which of those is next. */
@@ -61,6 +65,11 @@ final class Shelter extends Activity {
             Shelter again = new Shelter(brain, last.middle);
             again.built = last.built && again.isWhole();
             again.left = last.left && !chased;
+            again.partner = last.partner;
+            again.paired = last.paired;
+            again.lookedFromBoth = last.lookedFromBoth;
+            // The one that is closer.
+            if (chased && again.hasPartner() && again.partner.distSqr(brain.bot.blockPosition()) < again.middle.distSqr(brain.bot.blockPosition())) again.swap();
             brain.shelter(again);
             return again;
         }
@@ -166,7 +175,7 @@ final class Shelter extends Activity {
         // From afar it can be hit in here as well.
         LivingEntity attacker = brain.bot.getLastHurtByMob();
         boolean shot = attacker != null && !(attacker instanceof EnderMan) && brain.bot.tickCount - brain.bot.getLastHurtByMobTimestamp() < SHOT_LATELY;
-        return built && !shot;
+        return built && !pairing && !shot;
     }
 
     @Override
@@ -176,6 +185,10 @@ final class Shelter extends Activity {
 
     @Override
     State tick() {
+        if (built) {
+            State pair = pair();
+            if (pair != null) return pair;
+        }
         if (built && !isWhole()) return State.DONE; // blown up
         if (built && brain.count(Want::isWeapon) == 0 && ticks() - lastAngry > GONE) return State.DONE; // the last axe broke
         if (built) return hunt();
@@ -189,13 +202,79 @@ final class Shelter extends Activity {
     }
 
     private boolean isWhole() {
+        return isWhole(middle);
+    }
+
+    private boolean hasPartner() {
+        return partner != null && !pairing && isWhole(partner);
+    }
+
+    private void swap() {
+        BlockPos from = middle;
+        middle = partner;
+        partner = from;
+        bait = null;
+        lookouts = null;
+        arrived = -1;
+    }
+
+    /** Flat ground as far away as it takes for them to come after it, or null. */
+    private BlockPos partnerPlace() {
+        Memory memory = brain.memory();
+        BlockPos best = null;
+        double least = Double.MAX_VALUE;
+        for (BlockPos pos : BlockPos.betweenClosed(middle.offset(-PARTNER_TO, -3, -PARTNER_TO), middle.offset(PARTNER_TO, 3, PARTNER_TO))) {
+            double far = Math.sqrt(pos.distSqr(middle));
+            if (far < PARTNER_FROM || far > PARTNER_TO || brain.isSkipped(pos.asLong()) || brain.bot.level().getBlockState(pos.below()).is(BlockTags.WART_BLOCKS)) continue;
+            int fixes = fixes(memory, pos);
+            double cost = fixes + Math.abs(pos.getY() - middle.getY());
+            if (fixes > PARTNER_FIXES || cost >= least || nearDanger(memory, pos)) continue;
+            least = cost;
+            best = pos.immutable();
+        }
+        return best;
+    }
+
+    /** Puts up the second roof while there is nobody after it. Null when there is nothing to do for that. */
+    private State pair() {
+        if (paired) return null;
+        boolean calm = brain.bot.getHealth() >= HEALED && brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(SEEN_FROM), e -> e.isAlive() && e.isCreepy()).isEmpty();
+        if (!pairing) {
+            if (!calm || brain.hands.spareBlocks() < BLOCKS) return null;
+            partner = partnerPlace();
+            if (partner == null) {
+                paired = true;
+                return null;
+            }
+            pairing = true;
+            pairingSince = ticks();
+            swap();
+        }
+        State state = calm && ticks() - pairingSince < BUILDING * 2 ? build() : State.FAILED;
+        if (state == State.BUSY) return state;
+        pairing = false;
+        since = lastSeen = lastClose = lastChased = ticks();
+        if (state == State.DONE) {
+            paired = true;
+            brain.note("  has a second roof");
+            return State.BUSY;
+        }
+        // Back to the first one.
+        BlockPos failed = middle;
+        swap();
+        partner = null;
+        if (calm) brain.skipAround(failed);
+        return State.BUSY;
+    }
+
+    private boolean isWhole(BlockPos middle) {
         for (int[] roof : ROOF) if (!isFull(middle.offset(roof[0], HEIGHT, roof[1]))) return false;
         return true;
     }
 
     /** Whether it can still get back under it when something attacks it. */
     boolean isClose() {
-        return built && middle.closerThan(brain.bot.blockPosition(), CLOSE) && isWhole();
+        return built && (!pairing && middle.closerThan(brain.bot.blockPosition(), CLOSE) && isWhole() || hasPartner() && partner.closerThan(brain.bot.blockPosition(), CLOSE));
     }
 
     private boolean isFull(BlockPos pos) {
@@ -347,7 +426,7 @@ final class Shelter extends Activity {
         for (EnderMan enderman : brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(COMING), e -> e.isAlive() && e.isCreepy())) chased |= brain.bot.hasLineOfSight(enderman);
         if (chased) lastChased = ticks();
         if (bait == null) bait = outside(memory);
-        boolean out = bait != null && ticks() - lastChased > QUIET && ticks() - lastClose > QUIET && brain.bot.getHealth() >= HEALED;
+        boolean out = bait != null && ticks() - switched > SWITCH / 2 && ticks() - lastChased > QUIET && ticks() - lastClose > QUIET && brain.bot.getHealth() >= HEALED;
         BlockPos far = out && stuck == 0 && ticks() - lastAngry > QUIET ? nextLookout(memory) : null;
         boolean there = far != null ? lookOut(far, memory) : at(out && ticks() - lastAngry > QUIET || out && bait.closerThan(brain.bot.blockPosition(), 3) ? bait : middle, memory);
         EnderMan close = null, next = null;
@@ -372,6 +451,7 @@ final class Shelter extends Activity {
         if (angry > 0) lastAngry = ticks();
         if (close != null) {
             lastClose = ticks();
+            lookedFromBoth = false;
             brain.hands.select(Want::isWeapon);
             brain.hands.lookAt(close.position().add(0, 1, 0), 2);
             brain.fighter.strike(close);
@@ -384,6 +464,15 @@ final class Shelter extends Activity {
             brain.hands.holdUse();
             return State.BUSY;
         }
+        if (stuck > 0 && angry == 0 && !hurt && hasPartner()) {
+            lastSeen = ticks();
+            if (ticks() - switched > SWITCH) {
+                switched = lastChased = ticks();
+                swap();
+                brain.note("  over to its other roof, so that the angry one below comes there");
+                return State.BUSY;
+            }
+        }
         // What they dropped, once there is nobody around.
         if (ticks() - lastAngry > GONE && brain.strategy().seesPearl()) return State.DONE;
         if (next != null && angry < AT_ONCE && (!hurt || there && far == null && !out && brain.bot.getHealth() >= ENOUGH)) brain.hands.lookAt(next.getEyePosition(), 0.2);
@@ -392,6 +481,13 @@ final class Shelter extends Activity {
         if (ticks() - lastAngry < CALM && ticks() - lastClose < NONE_COMES) return State.BUSY;
         // It may see some that cannot get here.
         if (ticks() - lastSeen < NOBODY && ticks() - lastClose < NONE_COMES) return State.BUSY;
+        if (hasPartner() && !lookedFromBoth && !hurt) {
+            // From the other one it sees other places.
+            lookedFromBoth = true;
+            switched = lastChased = lastSeen = lastClose = ticks();
+            swap();
+            return State.BUSY;
+        }
         brain.huntElsewhere();
         return State.DONE;
     }
