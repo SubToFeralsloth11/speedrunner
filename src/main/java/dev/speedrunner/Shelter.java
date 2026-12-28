@@ -33,7 +33,7 @@ final class Shelter extends Activity {
     private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, PARTNER_FROM = 14, PARTNER_TO = 19, PARTNER_FIXES = 5, SWITCH = 240, SAFE = 3, OUT_FROM = 5, OUT_TO = 9, LOOK_AROUND = 100, REACH_IT = 260, BESIDE = 16, OTHER_LEVEL = 6, TELL = 100;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
-    private static final float HEALED = 17, ENOUGH = 6;
+    private static final float HEALED = 17, ENOUGH = 6, CROSSING = 19;
 
     private BlockPos middle;
     /** The middle of a second roof. An angry one that is stuck below comes to it once it is far enough away, and then it is under this one. */
@@ -310,7 +310,13 @@ final class Shelter extends Activity {
             brain.hands.lookAt(Vec3.atBottomCenterOf(roof).add(-0.2 * ROOF[0][0], 0, 0), 3);
             return brain.bot.getEyeY() > roof.getY() + 0.25 ? of(brain.hands.place(roof, Hands::isSpare, memory)) : State.BUSY;
         }
-        return at(middle, memory) ? State.DONE : State.BUSY;
+        if (!at(middle, memory)) return State.BUSY;
+        // The roof stays up without its post, and behind that one could stand where it neither sees nor reaches it.
+        for (int y = HEIGHT - 1; y >= 0; y--) {
+            BlockPos post = middle.offset(ROOF[0][0], y, ROOF[0][1]);
+            if (isFull(post)) return of(brain.hands.dig(post, memory));
+        }
+        return State.DONE;
     }
 
     private static State of(Hands.Result result) {
@@ -464,7 +470,7 @@ final class Shelter extends Activity {
             brain.hands.holdUse();
             return State.BUSY;
         }
-        if (stuck > 0 && angry == 0 && !hurt && hasPartner()) {
+        if (stuck > 0 && angry == 0 && brain.bot.getHealth() >= CROSSING && hasPartner()) {
             lastSeen = ticks();
             if (ticks() - switched > SWITCH) {
                 switched = lastChased = ticks();
