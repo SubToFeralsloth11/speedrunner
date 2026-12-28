@@ -30,7 +30,7 @@ final class Shelter extends Activity {
     private static final double[] SLOPES = {0.03, -0.06, -0.14, -0.28};
     /** So many blocks of ground in view are worth one block of digging. An enderman in view is worth more. */
     private static final double GROUND = 40, ENDERMAN = 8, MOST_GROUND = 1600, LEAST_GROUND = 300;
-    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, SAFE = 3, OUT_FROM = 5, OUT_TO = 12, LOOK_AROUND = 100, REACH_IT = 260, BESIDE = 16, OTHER_LEVEL = 6, TELL = 100;
+    private static final int AT_ONCE = 3, BUILDING = 400, NOBODY = 800, NONE_COMES = 2600, SHOT_LATELY = 60, CLOSE = 12, CHASED = 60, COMING = 14, QUIET = 60, STEP_OUT = 3, SAFE = 3, OUT_FROM = 5, OUT_TO = 9, LOOK_AROUND = 100, REACH_IT = 260, BESIDE = 16, OTHER_LEVEL = 6, TELL = 100;
     /** How long they stay angry at most. */
     private static final int CALM = 780, GONE = 100;
     private static final float HEALED = 17, ENOUGH = 6;
@@ -40,7 +40,7 @@ final class Shelter extends Activity {
     private BlockPos bait;
     /** Where it looks out for them from, close enough to run back, and which of those is next. */
     private List<BlockPos> lookouts;
-    private int lookout, arrived = -1;
+    private int lookout, arrived = -1, stuck;
     private boolean built, left;
 
 
@@ -348,17 +348,19 @@ final class Shelter extends Activity {
         if (chased) lastChased = ticks();
         if (bait == null) bait = outside(memory);
         boolean out = bait != null && ticks() - lastChased > QUIET && ticks() - lastClose > QUIET && brain.bot.getHealth() >= HEALED;
-        BlockPos far = out && ticks() - lastAngry > QUIET ? nextLookout(memory) : null;
+        BlockPos far = out && stuck == 0 && ticks() - lastAngry > QUIET ? nextLookout(memory) : null;
         boolean there = far != null ? lookOut(far, memory) : at(out && ticks() - lastAngry > QUIET || out && bait.closerThan(brain.bot.blockPosition(), 3) ? bait : middle, memory);
         EnderMan close = null, next = null;
         int angry = 0;
+        stuck = 0;
         for (EnderMan enderman : brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(4), EnderMan::isAlive)) {
             if (seesLegs(enderman) && (close == null || enderman.distanceTo(brain.bot) < close.distanceTo(brain.bot))) close = enderman;
         }
         for (Memory.Sighting sighting : memory.creatures().values()) {
             if (sighting.type() != EntityTypes.ENDERMAN || !(brain.bot.level().getEntity(sighting.id()) instanceof EnderMan enderman) || !enderman.isAlive() || enderman.distanceTo(brain.bot) > SEEN_FROM) continue;
             if (enderman.isCreepy()) {
-                if (!isStuck(enderman)) angry++;
+                if (isStuck(enderman)) stuck++;
+                else angry++;
             }
             else if (brain.visible(sighting) != null && brain.bot.hasLineOfSight(enderman) && hasTime(enderman) && (next == null || enderman.distanceTo(brain.bot) < next.distanceTo(brain.bot))) next = enderman;
         }

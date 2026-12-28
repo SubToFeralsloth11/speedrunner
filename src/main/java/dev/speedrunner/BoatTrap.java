@@ -48,6 +48,10 @@ final class BoatTrap extends Activity {
         return true;
     }
 
+    /** Below this it goes back under its roof instead. */
+    private static final float GIVE_UP = 12;
+    private static final double OTHERS = 16;
+
     private static BlockPos flatSpot(Brain brain) {
         for (BlockPos pos : BlockPos.withinManhattan(brain.bot.blockPosition(), SEARCH, 3, SEARCH)) {
             if (!brain.isSkipped(pos.asLong()) && isFlat(brain, pos)) return pos.immutable();
@@ -56,6 +60,8 @@ final class BoatTrap extends Activity {
     }
 
     static boolean canUse(Brain brain) {
+        // It only holds one of them.
+        if (brain.bot.level().getEntitiesOfClass(EnderMan.class, brain.bot.getBoundingBox().inflate(OTHERS), e -> e.isAlive() && e.isCreepy() && brain.bot.hasLineOfSight(e)).size() > 1) return false;
         return brain.count(Want.BOAT) > 0 && brain.count(Want::isWeapon) > 0 && brain.bot.onGround() && !brain.bot.isInWater();
     }
 
@@ -100,6 +106,8 @@ final class BoatTrap extends Activity {
             lastSeen = ticks();
             return fight();
         }
+        Shelter shelter = brain.shelter();
+        if (brain.bot.getHealth() < GIVE_UP && enderman.isCreepy() && shelter != null && shelter.isClose()) return State.FAILED;
         if (enderman.distanceTo(brain.bot) < AFTER_IT && brain.bot.hasLineOfSight(enderman)) lastSeen = ticks();
         if (ticks() - lastSeen > LOST) return boat == null ? State.DONE : takeBack();
         if (boat != null) return lure();
